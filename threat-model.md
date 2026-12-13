@@ -656,17 +656,26 @@ alone, or has called `lock()` (§4.5). Then the risk is someone who knows
 the passphrase, or a device taken while unlocked. Otherwise the AEK sits
 in the device's store, and whoever holds the device opens what it pulls.
 
-What cuts it off is its Dropbox sign-in. On the device itself,
-`revokeDropboxToken` ends its token. From elsewhere, a password change
-alone doesn't end the app's tokens. In Dropbox's settings, the user:
+What cuts it off is every Dropbox sign-in the device has. On the device
+itself, `revokeDropboxToken` ends the app's token. From elsewhere, a
+password change alone doesn't end the app's tokens. In Dropbox's
+settings, the user:
 
-1. ends the revoked device's sessions on dropbox.com, which its browser
-   keeps from the sign-in, and could otherwise use to sign the app in
-   again without a password
-2. changes the password, if whoever holds the device may know it
-3. disconnects the app under the connected apps, which ends all of its
+1. changes the password first, if whoever holds the device may know it,
+   so they can't sign in again while the steps below run
+2. unlinks the device from the devices Dropbox lists, which signs out
+   Dropbox's own app there. Dropbox's desktop app syncs the whole
+   Dropbox to the device's disk, the app's folder included, with no
+   token of the app's, and opens dropbox.com signed in. On paid plans,
+   Dropbox can also delete its files from a computer the next time it
+   comes online
+3. ends the device's sessions on dropbox.com, which its browser keeps
+   from the sign-in, and could otherwise use to sign the app in again
+   without a password
+4. disconnects the app under the connected apps, which ends all of its
    tokens, on every device
-4. signs the app in again on the devices kept
+
+Then the app is signed in again on the devices kept.
 
 The revoked device still holds the AEK and what it pulled before. Making
 it unable to read new records needs AEK rotation, which this version
@@ -824,7 +833,7 @@ The properties in this document hold **only if** these are true:
 | 9 | The app shows the **verification code** and approves a join only once the user confirms it matches | A server can swap the joining device's key and receive the AEK (§4.5) |
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
-| 12 | An app on the user's own storage tells the user how to **cut a revoked device's sign-in** there, its sessions on the storage's site included | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
+| 12 | An app on the user's own storage tells the user how to **cut every sign-in a revoked device has** there: the storage's own apps on the device, its sessions on the storage's site, and the app's tokens | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 
 ---
 
