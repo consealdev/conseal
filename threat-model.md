@@ -1,13 +1,15 @@
 # conseal threat model
 
-> **Version:** October 2026
-> **Scope:** `@consealdev/conseal` with its `/sync` and `/ui` entry points, the wire contract in [`spec/`](spec), and
-> backends that serve it, such as `ConsealDev.Conseal`
+> **Version:** December 2026
+> **Scope:** `@consealdev/conseal` with its `/sync`, `/ui` and
+> `/cloud/dropbox` entry points, the wire contract in [`spec/`](spec),
+> backends that serve it, such as `ConsealDev.Conseal`, and the user's
+> own Dropbox
 > **Audience:** integrators, security reviewers and auditors
 
 What conseal protects, against whom, and what it relies on. Each section says what conseal enforces, what that
 depends on, and what it leaves to the app. What conseal doesn't protect against, and what the app must provide for
-any of this to hold, close the document (§11 to §13).
+any of this to hold, close the document (§12 to §14).
 
 ---
 
@@ -17,7 +19,7 @@ conseal is end-to-end encryption on the user's device, built on the [Web Crypto 
 (`SubtleCrypto`). Its central promise is **zero knowledge**: the server stores only ciphertext and wrapped keys, never
 plaintext and never bare key material. Every cryptographic operation happens on the device.
 
-It has three layers, one per entry point of `@consealdev/conseal`:
+It has four layers, one per entry point of `@consealdev/conseal`:
 
 - **The core** (`@consealdev/conseal`): the primitives, the circle that shares a user's key between their devices, and
   channels that share a key between users.
@@ -25,25 +27,29 @@ It has three layers, one per entry point of `@consealdev/conseal`:
   `SyncEngine`, which moves the user's records between their devices as the contract in [`spec/`](spec) defines.
 - **The ceremony screens** (`@consealdev/conseal/ui`): Lit components over `CircleClient`, with no crypto or HTTP of
   their own.
+- **The user's own storage** (`@consealdev/conseal/cloud/dropbox`):
+  transports that sync the records and run the circle on the user's
+  Dropbox, with no server (§10).
 
 ### Key assets
 
 | Asset | Description | Where it lives |
 |---|---|---|
 | **AEK** (Account Encryption Key) | The user's root AES-256-GCM key. It seals their data, or the DEKs that seal it | Each device, as a non-extractable `CryptoKey` |
-| **Wrapped AEK** | The AEK under PBKDF2 + AES-GCM, one per device | The server |
-| **AEK commitment** | SHA-256 of the AEK | The server |
+| **Wrapped AEK** | The AEK under PBKDF2 + AES-GCM, one per device | The server, or the user's own storage (§10) |
+| **AEK commitment** | SHA-256 of the AEK | The server, or the user's own storage |
 | **Secret Key (SK)** | A 128-bit second factor for wrapping the AEK | The device only, such as `localStorage` or a `CircleStore` |
 | **Passphrase** | The user's chosen credential, combined with the SK in PBKDF2 | The user's memory |
 | **BIP-39 mnemonic** | 24 words the AEK is derived from, kept as an offline backup | The user's written record only |
 | **DEK** (Data Encryption Key) | A fresh AES-256-GCM key per record write and per blob, sealed under the AEK | Beside its ciphertext |
 | **Plaintext** | The app's data before sealing | JavaScript memory, and with sync, the app's `RecordStore` (§6) |
-| **Ciphertext** | AES-256-GCM sealed records and blobs | The server and its object storage |
+| **Ciphertext** | AES-256-GCM sealed records and blobs | The server and its object storage, or the user's own storage |
 | **Identity key pairs** | The user's ECDH and ECDSA key pairs, for messages sealed to them and signatures they make | Public keys wherever the app publishes them. Private keys on the device, and with sync in the `keyring` record (§7) |
 | **Passphrase check** | A salted PBKDF2 hash of the approving device's passphrase, with a digest of the sealed AEK | Sealed to the joining device, only while a join runs |
 | **Channel AEK** | An AES-256-GCM key shared by a channel's members, across users | Members' devices, as a non-extractable `CryptoKey` |
 | **Wrapped channel AEK** | The channel AEK under one member's circle AEK (AES-GCM, bound to the channel id) | The server, one per member |
 | **Sealed backup** | An export of the user's records, under a passcode | Wherever the user keeps it |
+| **Dropbox tokens** | The app's access and refresh tokens to the user's Dropbox, which reach the app's folder there | Where the app keeps them (§10.5) |
 
 ---
 
@@ -51,11 +57,12 @@ It has three layers, one per entry point of `@consealdev/conseal`:
 
 | Party | Trusted with |
 |---|---|
-| The user's devices | Plaintext and the AEK. A device that runs an attacker's script (XSS, a malicious extension) can use both (§11.1) |
+| The user's devices | Plaintext and the AEK. A device that runs an attacker's script (XSS, a malicious extension) can use both (§12.1) |
 | The server, its storage and its operator | Availability and honest ordering. Never with content: everything it stores is sealed before it leaves a device |
 | The host app's sign-in | Which user a request belongs to. Whoever can sign in as the user can read and write their ciphertext, but not open it |
+| The user's own storage, and whoever has its login | As the server, though it keeps none of the circle's rules: the devices keep them (§10) |
 | The network | Nothing. TLS protects requests, and presigned URLs carry their own short-lived authority |
-| The browser's `SubtleCrypto` | Every cryptographic operation. A backdoored browser breaks everything (§12) |
+| The browser's `SubtleCrypto` | Every cryptographic operation. A backdoored browser breaks everything (§13) |
 
 ---
 
@@ -106,10 +113,12 @@ bundle and defeat everything. conseal doesn't manage transport: callers **must**
 
 **Concern:** that conseal sends key material somewhere.
 
-**The defence:** conseal is open source and auditable. Its core makes no network requests. Sync makes only the
-requests the app's transport sends, to the app's own backend, and carries no key the server could open. Key material
-goes only to `SubtleCrypto`, which enforces `extractable: false` on stored keys, so no JavaScript, conseal's included,
-can read their bytes out of IndexedDB.
+**The defence:** conseal is open source and auditable. Its core makes no
+network requests. Sync makes only the requests the app's transport sends,
+to the app's own backend or the user's own storage, and carries no key
+either could open. Key material goes only to `SubtleCrypto`, which
+enforces `extractable: false` on stored keys, so no JavaScript, conseal's
+included, can read their bytes out of IndexedDB.
 
 ### 3.6 Algorithms
 
@@ -244,14 +253,17 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   bytes can't be read. `unlockWithAek` takes an AEK the app sealed itself, such as under a passkey's PRF output, and
   checks it against the device's commitment before holding it. That sealed copy sits on the device, outside the
   store, and opens with whatever sealed it, without the passphrase: it is the app's to guard. A script running in the
-  page can use the AEK and read the Secret Key (§11.1).
+  page can use the AEK and read the Secret Key (§12.1).
 - **The sign-in.** Setup and recovery register a device on the strength of the user's sign-in alone. Such a device
   gains no access, but the device list is only as trustworthy as the sign-in.
 
 ### 4.6 What it doesn't do
 
-- **Rotate keys.** A revoked device stops syncing but keeps the AEK it held, and can open everything sealed under it.
-  Making a revoked device unable to read new data needs AEK rotation, which this version doesn't define.
+- **Rotate keys.** A revoked device stops syncing but keeps the AEK it
+  held, and can open everything sealed under it. Making a revoked device
+  unable to read new data needs AEK rotation, which this version doesn't
+  define. On the user's own storage it doesn't even stop syncing until
+  every sign-in it has there is cut (§10.4).
 - **Guarantee availability.** The server can refuse, deny or expire any join, and withhold the device list.
 
 ---
@@ -295,7 +307,7 @@ without a member's circle AEK or the invitee's ephemeral private key.
 ### 5.4 What the server still learns
 
 Who is in which channel, when invites happen, and the size and timing of what members write. Channels hide content,
-not membership (§10).
+not membership (§11).
 
 ---
 
@@ -406,7 +418,7 @@ proven gone.
 
 - **Detect withheld or forked history** (§6.3).
 - **Hide activity.** Pushes happen when the app calls `sync`, a batch shows which records changed together, and record
-  sizes aren't padded (§10).
+  sizes aren't padded (§11).
 - **Rotate keys.** A revoked device keeps the AEK it held, and every record sealed under it.
 
 ---
@@ -548,7 +560,155 @@ user controls their data, not only holds the keys to it: if the app goes away, t
 
 ---
 
-## 10. What the server learns
+## 10. The user's own storage
+
+`@consealdev/conseal/cloud/dropbox` syncs the records and runs the circle
+on the user's own Dropbox, with no server of the app's. Its two
+transports keep everything as files in the app's folder there: a record
+file holds the same three envelope fields a server stores, a blob file
+the same sealed bytes, and a device file the same wrapped AEK. Sealing
+is unchanged (§3, §6.1, §8). Dropbox stands where the server stands in
+this model, and so does anyone who can sign in to the user's Dropbox
+account. This section says what changes.
+
+### 10.1 What the storage login alone can't do
+
+Whoever has the Dropbox login, Dropbox included, reads every file in the
+app's folder: the ciphertext, wrapped keys and commitment a server holds
+(§3.1), and gains as little from them. It can't:
+
+- **Open anything.** Records and blobs need the AEK, and each wrapped AEK
+  needs its device's passphrase and Secret Key (§3.2).
+- **Forge or move a record.** A file it writes, alters or moves fails to
+  open, as on a server (§6.1).
+- **Join the circle.** A join it starts gets the AEK only once the user
+  compares the codes and approves it on one of their devices (§4.1). A
+  join it answers itself, with a key of its own, carries no passphrase
+  check that passes, and `CircleClient` refuses it (§4.2).
+- **Give a device a key of its own.** The codes cover the commitment, so
+  a rewritten one shows as codes that differ (§4.4).
+
+### 10.2 What it can do
+
+It can do what a dishonest server can, and more, since nothing stands
+between it and the files:
+
+- **Roll back, withhold, fork and destroy** (§6.3). Dropbox keeps earlier
+  versions of each file, so restoring an old record takes a few clicks.
+  The old record opens, since it is genuine: only a merge policy that
+  compares versions inside the plaintext keeps the newer value (§6.7).
+- **Break the circle's rules** (§10.3). Each break makes joins fail or
+  the device list wrong, and hands out no key while the codes are
+  compared.
+- **Add a device to the list, or take one off it.** A device file it adds
+  holds a wrapped AEK that only its own passphrase and Secret Key open,
+  as in §4.4, but no server tells the user: the device only shows in the
+  list. A device file it deletes takes the device off the list, and the
+  device goes on working: it keeps its wrapped AEK in its own store
+  (§4.5), and its own Dropbox sign-in.
+- **Change files outside the app.** A record file deleted in Dropbox,
+  rather than through a tombstone, is passed over by the pull, and the
+  devices that hold the record keep it. A file edited by hand fails to
+  open: the engine reports it as unreadable and goes on.
+
+### 10.3 What the devices keep instead of a server
+
+A server keeps the circle's rules even against someone who has the
+user's sign-in (§4.4). On Dropbox nothing sits between the devices and
+the files, so each device keeps them through the transport:
+
+- **The commitment is written once.** Setup writes
+  `circle/commitment.json` only when no such file exists, and a second
+  setup gets `circle_exists`.
+- **A join expires five minutes after Dropbox received it.** A request's
+  receipt time is the time Dropbox recorded for its file, which the
+  joining device doesn't set, and `authorizeJoin` refuses the request
+  once the approving device's clock is five minutes past it (§4.1). A
+  device that lists the joins deletes request files more than ten
+  minutes old.
+- **A join is answered once.** An answer replaces the request only in the
+  version the device read, so a second answer, or one to a request
+  changed in between, is refused with `join_not_pending`.
+- **The last device stays.** Revoking refuses the circle's last device
+  with `last_device`.
+
+These rules hold among the user's own devices. Anyone with the Dropbox
+login, a revoked device included, can write the files directly and break
+them: joins then fail, a join stays open longer, or the device list is
+wrong. Breaking them hands out no AEK, since neither the codes nor the
+passphrase check depends on them (§4.2, §4.5).
+
+### 10.4 A revoked device
+
+Revoking deletes the device's file in `circle/devices/`. With no server,
+nothing refuses the device after that: it keeps every sign-in it has on
+Dropbox, and reads and writes the app's folder as before. Until they are
+all cut, a revoked device:
+
+- pulls every new record and blob, and opens them once it is unlocked,
+  with the AEK it holds
+- pushes records sealed under that AEK, which the other devices open and
+  merge as their own
+- can rewrite the circle's files, as anyone with the login can (§10.3)
+
+A device is locked at rest only when its app keeps the AEK in memory
+alone, or has called `lock()` (§4.5). Then the risk is someone who knows
+the passphrase, or a device taken while unlocked. Otherwise the AEK sits
+in the device's store, and whoever holds the device opens what it pulls.
+
+What cuts it off is every Dropbox sign-in the device has. On the device
+itself, `revokeDropboxToken` ends the app's token. From elsewhere, a
+password change alone doesn't end the app's tokens. In Dropbox's
+settings, the user:
+
+1. changes the password first, if whoever holds the device may know it,
+   so they can't sign in again while the steps below run
+2. unlinks the device from the devices Dropbox lists, which signs out
+   Dropbox's own app there. Dropbox's desktop app reaches the whole
+   Dropbox, the app's folder included, with no token of the app's,
+   syncs it to the device's disk, and opens dropbox.com signed in. On
+   paid plans, Dropbox can also delete its files from a computer the
+   next time it comes online
+3. ends the device's sessions on dropbox.com, which its browser keeps
+   from the sign-in, and could otherwise use to sign the app in again
+   without a password
+4. disconnects the app under the connected apps, which ends all of its
+   tokens, on every device
+
+Then the app is signed in again on the devices kept.
+
+The revoked device still holds the AEK and what it pulled before. Making
+it unable to read new records needs AEK rotation, which this version
+doesn't define (§4.6).
+
+### 10.5 The sign-in
+
+- **PKCE, with no secret.** `startDropboxSignIn` makes a fresh 48-byte
+  verifier and a random `state`, which wait in `sessionStorage` for the
+  return and are used once. `finishDropboxSignIn` refuses a return whose
+  `state` doesn't match, with `state_mismatch`. The app holds no client
+  secret.
+- **The tokens are the app's to guard.** `dropboxTokenSource` keeps them
+  through the app's own `load` and `save`. The refresh token gives lasting
+  access to the app's folder: anyone who reads it where the app keeps it
+  can do what the Dropbox login can (§10.2), and can't open anything
+  (§10.1).
+- **The token goes only to Dropbox.** The transports send it to Dropbox's
+  API alone. Blobs go through that API too, so there are no presigned
+  URLs (§8.2).
+
+### 10.6 What Dropbox learns
+
+Dropbox learns what a server learns (§11), with the names in plain sight:
+collection ids are folder names and record ids are file names. Each
+file's size is that of its record or blob, the time Dropbox records for
+each change dates the write, and a device file holds the device's name,
+platform and the time it joined beside its wrapped AEK. Dropbox also
+knows the account the folder belongs to.
+
+---
+
+## 11. What the server learns
 
 Sealing hides content, not the shape of the activity around it. A server that follows the contract still sees:
 
@@ -572,9 +732,9 @@ An app's privacy copy should state this list plainly rather than claim the serve
 
 ---
 
-## 11. What conseal doesn't protect against
+## 12. What conseal doesn't protect against
 
-### 11.1 Cross-site scripting (XSS)
+### 12.1 Cross-site scripting (XSS)
 
 **Threat:** injected JavaScript in the same origin can call `seal()`, `unseal()` and `loadCryptoKey()` directly, and use
 the app's `CircleClient` and `SyncEngine`. Non-extractable `CryptoKey` objects can't have their bytes read, but the
@@ -589,7 +749,7 @@ problem, and the same goes for a device that is compromised while unlocked: it h
 sanitised user-supplied HTML, and OWASP's XSS prevention guidelines. Don't run untrusted scripts in the same origin as
 the encrypted data.
 
-### 11.2 A compromised server that serves the code
+### 12.2 A compromised server that serves the code
 
 **Threat:** an attacker who controls the server can also control the page the user loads, and serve JavaScript that
 logs the passphrase before wrapping, or sends the AEK away.
@@ -601,7 +761,7 @@ delivered they can serve modified JavaScript. This is the classic way a server c
 and monitoring for unexpected changes to the JavaScript you serve. Serving the app from somewhere other than the sync
 server narrows who can do this.
 
-### 11.3 Side channels
+### 12.3 Side channels
 
 **Threat:** timing, cache-timing, power analysis or electromagnetic attacks on the cryptographic operations.
 
@@ -612,7 +772,7 @@ browser vendors' and the OS's job.
 **Caller responsibility:** if your threat model includes nation-state physical access, conseal isn't the layer to
 address it.
 
-### 11.4 Keys in JavaScript memory
+### 12.4 Keys in JavaScript memory
 
 **Threat:** key material that passes through JavaScript, such as the passphrase string or raw bytes during wrapping,
 may stay in memory where a memory-scanning attacker finds it.
@@ -624,7 +784,7 @@ asks for `extractableAek` to seal them or opens its sealed copy for `unlockWithA
 **What it can't do:** JavaScript has no manual memory management. Strings and `Uint8Array`s can't be zeroed; the
 garbage collector decides when memory is freed.
 
-### 11.5 Weak passphrases
+### 12.5 Weak passphrases
 
 **Threat:** a passphrase from a small dictionary ("123456", "password") shrinks the key space, whatever the iteration
 count. The same holds for a sealed backup's passcode.
@@ -634,7 +794,7 @@ count. The same holds for a sealed backup's passcode.
 **Caller responsibility:** enforce a minimum length and strength, or use `generateSecretKey()`, which makes the
 iteration count irrelevant to a server's brute force.
 
-### 11.6 Losing the Secret Key and the mnemonic
+### 12.6 Losing the Secret Key and the mnemonic
 
 **Threat:** if the Secret Key is lost (the device destroyed, storage cleared, no backup) and the user hasn't kept their
 mnemonic, the AEK can't be recovered, and everything sealed under it is gone for good.
@@ -644,7 +804,7 @@ mnemonic, the AEK can't be recovered, and everything sealed under it is gone for
 **Caller responsibility:** clear UX that has users keep their mnemonic and Secret Key before anything destructive, and
 a recovery step during setup.
 
-### 11.7 Exposing the mnemonic
+### 12.7 Exposing the mnemonic
 
 **Threat:** the 24 words are a complete export of the AEK. Whoever has them can rebuild the AEK and open everything.
 
@@ -656,7 +816,7 @@ to a server.
 
 ---
 
-## 12. Caller assumptions
+## 13. Caller assumptions
 
 The properties in this document hold **only if** these are true:
 
@@ -673,10 +833,11 @@ The properties in this document hold **only if** these are true:
 | 9 | The app shows the **verification code** and approves a join only once the user confirms it matches | A server can swap the joining device's key and receive the AEK (§4.5) |
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
+| 12 | An app on the user's own storage tells the user how to **cut every sign-in a revoked device has** there: the storage's own apps on the device, its sessions on the storage's site, and the app's tokens | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 
 ---
 
-## 13. Out of scope
+## 14. Out of scope
 
 These are deliberately outside conseal:
 
@@ -684,16 +845,19 @@ These are deliberately outside conseal:
 - **Authentication.** Use a sign-in of your own: passwords, WebAuthn, OAuth. Sync takes the host app's.
 - **Access control.** Decide who may call your API before data reaches conseal.
 - **Availability.** A server can refuse service at any point: denial of service, withheld records, refused joins.
-- **Revoked devices.** Revoking stops a device syncing but doesn't take back the AEK it held, or the identity in the
-  keyring. That needs AEK rotation, and a new identity, which this version doesn't define.
+- **Revoked devices.** Revoking stops a device syncing but doesn't take
+  back the AEK it held, or the identity in the keyring. That needs AEK
+  rotation, and a new identity, which this version doesn't define. On the
+  user's own storage, revoking doesn't stop the device syncing either:
+  cutting every sign-in it has there does (§10.4).
 - **Post-quantum cryptography.** None of the algorithms are yet mandated for browsers; conseal will revisit when
   `SubtleCrypto` adds them.
 - **Obfuscation.** conseal doesn't hide that data is encrypted.
-- **Anonymity.** conseal doesn't hide who communicates with whom (§10).
+- **Anonymity.** conseal doesn't hide who communicates with whom (§11).
 
 ---
 
-## 14. Reporting security issues
+## 15. Reporting security issues
 
 Follow the [security policy](https://github.com/consealdev/.github/blob/main/SECURITY.md) rather than opening a public issue. Encryption bugs get the
 highest priority.
