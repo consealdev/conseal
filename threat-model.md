@@ -666,9 +666,9 @@ settings, the user:
 2. unlinks the device from the devices Dropbox lists, which signs out
    Dropbox's own app there. Dropbox's desktop app reaches the whole
    Dropbox, the app's folder included, with no token of the app's,
-   syncs it to the device's disk, and opens dropbox.com signed in. On paid plans,
-   Dropbox can also delete its files from a computer the next time it
-   comes online
+   syncs it to the device's disk, and opens dropbox.com signed in. On
+   paid plans, Dropbox can also delete its files from a computer the
+   next time it comes online
 3. ends the device's sessions on dropbox.com, which its browser keeps
    from the sign-in, and could otherwise use to sign the app in again
    without a password
