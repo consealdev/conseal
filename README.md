@@ -4,7 +4,10 @@ Conseal is end-to-end encryption for web apps. Data is sealed on the user's devi
 and orders ciphertext it can't open. A key reaches a new device only when the user approves it on a device that already
 holds it, and merging runs on the client, on plaintext.
 
-Conseal runs in your app: a library in the browser and a package in your ASP.NET Core backend. There is no hosted service.
+Conseal runs in your app: a library in the browser and a package in your
+ASP.NET Core backend. There is no hosted service. With no backend, the
+records and the circle are sealed files in the app's folder on the user's
+own Dropbox.
 
 ## What an app gets
 
@@ -46,9 +49,11 @@ The routes the client calls and the backend serves are in [`spec/`](spec), as Op
 npm install @consealdev/conseal
 ```
 
-Its root is the crypto core, `@consealdev/conseal/sync` has the circle client and the sync engine, and
-`@consealdev/conseal/ui` has the screens. The first device creates the circle, and every record is sealed before it leaves
-the device:
+Its root is the crypto core, `@consealdev/conseal/sync` has the circle
+client and the sync engine, `@consealdev/conseal/ui` has the screens, and
+`@consealdev/conseal/cloud/dropbox` syncs through the user's own Dropbox.
+The first device creates the circle, and every record is sealed before it
+leaves the device:
 
 ```ts
 import {
