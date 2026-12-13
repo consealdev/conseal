@@ -620,11 +620,12 @@ the files, so each device keeps them through the transport:
 - **The commitment is written once.** Setup writes
   `circle/commitment.json` only when no such file exists, and a second
   setup gets `circle_exists`.
-- **A join expires by Dropbox's clock.** A request's receipt time is the
-  time Dropbox recorded for its file, which the joining device doesn't
-  set, and `authorizeJoin` refuses the request five minutes after it
-  (§4.1). A device that lists the joins deletes request files more than
-  ten minutes old.
+- **A join expires five minutes after Dropbox received it.** A request's
+  receipt time is the time Dropbox recorded for its file, which the
+  joining device doesn't set, and `authorizeJoin` refuses the request
+  once the approving device's clock is five minutes past it (§4.1). A
+  device that lists the joins deletes request files more than ten
+  minutes old.
 - **A join is answered once.** An answer replaces the request only in the
   version the device read, so a second answer, or one to a request
   changed in between, is refused with `join_not_pending`.
@@ -633,9 +634,9 @@ the files, so each device keeps them through the transport:
 
 These rules hold among the user's own devices. Anyone with the Dropbox
 login, a revoked device included, can write the files directly and break
-them: joins then fail, or the device list is wrong. Breaking them hands
-out no AEK, since neither the codes nor the passphrase check depends on
-them (§4.2, §4.5).
+them: joins then fail, a join stays open longer, or the device list is
+wrong. Breaking them hands out no AEK, since neither the codes nor the
+passphrase check depends on them (§4.2, §4.5).
 
 ### 10.4 A revoked device
 
@@ -650,16 +651,26 @@ a revoked device:
   merge as their own
 - can rewrite the circle's files, as anyone with the login can (§10.3)
 
-At rest a device is locked, so the risk is someone who knows the
-passphrase, or a device taken while unlocked.
+A device is locked at rest only when its app keeps the AEK in memory
+alone, or has called `lock()` (§4.5). Then the risk is someone who knows
+the passphrase, or a device taken while unlocked. Otherwise the AEK sits
+in the device's store, and whoever holds the device opens what it pulls.
 
 What cuts it off is its Dropbox sign-in. On the device itself,
-`revokeDropboxToken` ends its token. From another device, a password
-change alone doesn't end the app's tokens: disconnecting the app in
-Dropbox's connected apps does, for every device at once, and the devices
-kept then sign in again. The revoked device still holds the AEK and what
-it pulled before. Making it unable to read new records needs AEK
-rotation, which this version doesn't define (§4.6).
+`revokeDropboxToken` ends its token. From elsewhere, a password change
+alone doesn't end the app's tokens. In Dropbox's settings, the user:
+
+1. ends the revoked device's sessions on dropbox.com, which its browser
+   keeps from the sign-in, and could otherwise use to sign the app in
+   again without a password
+2. changes the password, if whoever holds the device may know it
+3. disconnects the app under the connected apps, which ends all of its
+   tokens, on every device
+4. signs the app in again on the devices kept
+
+The revoked device still holds the AEK and what it pulled before. Making
+it unable to read new records needs AEK rotation, which this version
+doesn't define (§4.6).
 
 ### 10.5 The sign-in
 
@@ -813,7 +824,7 @@ The properties in this document hold **only if** these are true:
 | 9 | The app shows the **verification code** and approves a join only once the user confirms it matches | A server can swap the joining device's key and receive the AEK (§4.5) |
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
-| 12 | An app on the user's own storage tells the user how to **cut a revoked device's sign-in** there | The revoked device goes on syncing, and opens new records once unlocked (§10.4) |
+| 12 | An app on the user's own storage tells the user how to **cut a revoked device's sign-in** there, its sessions on the storage's site included | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 
 ---
 
