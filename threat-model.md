@@ -641,9 +641,9 @@ passphrase check depends on them (§4.2, §4.5).
 ### 10.4 A revoked device
 
 Revoking deletes the device's file in `circle/devices/`. With no server,
-nothing refuses the device after that: it keeps its Dropbox sign-in, and
-reads and writes the app's folder as before. Until that sign-in is cut,
-a revoked device:
+nothing refuses the device after that: it keeps every sign-in it has on
+Dropbox, and reads and writes the app's folder as before. Until they are
+all cut, a revoked device:
 
 - pulls every new record and blob, and opens them once it is unlocked,
   with the AEK it holds
