@@ -236,9 +236,15 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   seal a key of its own with it. The join then passes only if the user types that same passphrase. Each guess costs
   the server a join the user starts, and a wrong one shows as a wrong passphrase. As long as the codes are compared,
   the server holds nothing to test guesses against offline.
-- **Keys at rest.** The device keeps its Secret Key, its wrapped AEK and, while unlocked, the AEK as a non-extractable
-  `CryptoKey`, in its `CircleStore`, IndexedDB by default. A script running in the page can use the AEK and read the
-  Secret Key (§11.1).
+- **Keys at rest.** The device keeps its Secret Key and its wrapped AEK in its `CircleStore`, IndexedDB by default.
+  While it is unlocked, it holds the AEK as a non-extractable `CryptoKey`: in the store, or, with `aekInMemory`, in
+  the client's memory only, beside the non-extractable HKDF material that `deriveKey` derives from. A memory-only
+  client loses both on a reload, a closed page or `lock()`, so nothing the client keeps opens the AEK without the
+  passphrase, and the app decides how long an unlock lasts. Without the passphrase, `deriveKey` gives only keys whose
+  bytes can't be read. `unlockWithAek` takes an AEK the app sealed itself, such as under a passkey's PRF output, and
+  checks it against the device's commitment before holding it. That sealed copy sits on the device, outside the
+  store, and opens with whatever sealed it, without the passphrase: it is the app's to guard. A script running in the
+  page can use the AEK and read the Secret Key (§11.1).
 - **The sign-in.** Setup and recovery register a device on the strength of the user's sign-in alone. Such a device
   gains no access, but the device list is only as trustworthy as the sign-in.
 
@@ -612,7 +618,8 @@ address it.
 may stay in memory where a memory-scanning attacker finds it.
 
 **What conseal does:** the AEK and wrapped keys stay native `CryptoKey` objects wherever possible. Raw bytes exist only
-briefly, during wrapping and unwrapping.
+briefly: during wrapping and unwrapping, while an unlock makes the non-extractable copy it keeps, and in an app that
+asks for `extractableAek` to seal them or opens its sealed copy for `unlockWithAek`.
 
 **What it can't do:** JavaScript has no manual memory management. Strings and `Uint8Array`s can't be zeroed; the
 garbage collector decides when memory is freed.
