@@ -263,7 +263,7 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   held, and can open everything sealed under it. Making a revoked device
   unable to read new data needs AEK rotation, which this version doesn't
   define. On the user's own storage it doesn't even stop syncing until
-  its sign-in there is cut (§10.4).
+  every sign-in it has there is cut (§10.4).
 - **Guarantee availability.** The server can refuse, deny or expire any join, and withhold the device list.
 
 ---
@@ -664,9 +664,9 @@ settings, the user:
 1. changes the password first, if whoever holds the device may know it,
    so they can't sign in again while the steps below run
 2. unlinks the device from the devices Dropbox lists, which signs out
-   Dropbox's own app there. Dropbox's desktop app syncs the whole
-   Dropbox to the device's disk, the app's folder included, with no
-   token of the app's, and opens dropbox.com signed in. On paid plans,
+   Dropbox's own app there. Dropbox's desktop app reaches the whole
+   Dropbox, the app's folder included, with no token of the app's,
+   syncs it to the device's disk, and opens dropbox.com signed in. On paid plans,
    Dropbox can also delete its files from a computer the next time it
    comes online
 3. ends the device's sessions on dropbox.com, which its browser keeps
@@ -849,7 +849,7 @@ These are deliberately outside conseal:
   back the AEK it held, or the identity in the keyring. That needs AEK
   rotation, and a new identity, which this version doesn't define. On the
   user's own storage, revoking doesn't stop the device syncing either:
-  cutting its sign-in there does (§10.4).
+  cutting every sign-in it has there does (§10.4).
 - **Post-quantum cryptography.** None of the algorithms are yet mandated for browsers; conseal will revisit when
   `SubtleCrypto` adds them.
 - **Obfuscation.** conseal doesn't hide that data is encrypted.
