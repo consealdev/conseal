@@ -444,17 +444,17 @@ proven gone.
 - **Plaintext at rest, unless `sealAtRest`.** By default records are
   plaintext in the app's `RecordStore`, by design: queries, indexes and
   merges run on them, and encryption happens at the network boundary.
-  Anything that can read the app's storage reads the records.
-  With `sealAtRest` the engine seals each record's whole value in the store,
-  a collection's local-only fields included, under a key derived from the
-  AEK, with the record's collection and id as associated data, so a value
-  moved to another record doesn't open. It needs a keyring that holds the
-  AEK in memory only (§4.5), derives the key for each call and never keeps
-  it, and opens a record into memory only while the client is unlocked: a
-  locked engine opens and writes no record. What the app's storage then
-  shows is the number of records in each collection, their ids and sizes,
-  their server versions and schema versions, and which wait for a sync or
-  for a delete to go out, but no value. A store
+  Anything that can read the app's storage reads the records. With
+  `sealAtRest` the engine seals each record's whole value in the store, a
+  collection's local-only fields included, under a key derived from the AEK,
+  with the record's collection and id as associated data, so a value moved
+  to another record doesn't open. It needs a keyring that holds the AEK in
+  memory only (§4.5), derives the key for each call and never keeps it, and
+  opens a record into memory only while the client is unlocked: a locked
+  engine opens and writes no record. What the app's storage then shows is
+  the number of records in each collection, their ids and sizes, their
+  server versions, schema versions, rejection marks and write counts, and
+  which wait for a sync or for a delete to go out, but no value. A store
   that indexes inside a value finds the sealed value, so the app sorts and
   searches in memory. A script running in the page while the device is
   unlocked still reads the records through the engine (§12.1). A record
@@ -720,11 +720,11 @@ all cut, a revoked device:
 - can rewrite the circle's files, as anyone with the login can (§10.3)
 
 A device is locked at rest only when its app keeps the AEK in memory
-alone, or has called `lock()` (§4.5). Then the risk is someone who knows
+alone, or has called `lock()` (§4.5), and the records it pulled are locked
+too only when the engine seals them (`sealAtRest`, §6.7): otherwise they
+sit in plaintext in the app's store. Then the risk is someone who knows
 the passphrase, or a device taken while unlocked. Otherwise the AEK sits
 in the device's store, and whoever holds the device opens what it pulls.
-The records it pulled are locked too only when the engine seals them
-(`sealAtRest`, §6.7): otherwise they sit in plaintext in the app's store.
 
 What cuts it off is every Dropbox sign-in the device has. On the device
 itself, `revokeDropboxToken` ends the app's token. From elsewhere, a
