@@ -451,9 +451,10 @@ proven gone.
   moved to another record doesn't open. It needs a keyring that holds the
   AEK in memory only (§4.5), derives the key for each call and never keeps
   it, and opens a record into memory only while the client is unlocked: a
-  locked engine reads and writes no record. What the app's storage then
+  locked engine opens and writes no record. What the app's storage then
   shows is the number of records in each collection, their ids and sizes,
-  their server versions, and which wait for a sync, but no value. A store
+  their server versions and schema versions, and which wait for a sync or
+  for a delete to go out, but no value. A store
   that indexes inside a value finds the sealed value, so the app sorts and
   searches in memory. A script running in the page while the device is
   unlocked still reads the records through the engine (§12.1). A record
@@ -471,6 +472,10 @@ proven gone.
 - **Hide activity.** Pushes happen when the app calls `sync`, a batch shows which records changed together, and record
   sizes aren't padded (§11).
 - **Rotate keys.** A revoked device keeps the AEK it held, and every record sealed under it.
+- **Stop a write to the device's store.** With `sealAtRest` a stored value is bound to its collection and id, not to a
+  version: someone who can write the app's storage can put an older sealed value of the same record back, and the
+  engine opens it as the record's value. The server version and the pending mark sit in the clear and can be changed
+  too. What the seal takes from them is a value of their own: they don't hold the key.
 
 ---
 
@@ -718,6 +723,8 @@ A device is locked at rest only when its app keeps the AEK in memory
 alone, or has called `lock()` (§4.5). Then the risk is someone who knows
 the passphrase, or a device taken while unlocked. Otherwise the AEK sits
 in the device's store, and whoever holds the device opens what it pulls.
+The records it pulled are locked too only when the engine seals them
+(`sealAtRest`, §6.7): otherwise they sit in plaintext in the app's store.
 
 What cuts it off is every Dropbox sign-in the device has. On the device
 itself, `revokeDropboxToken` ends the app's token. From elsewhere, a
@@ -803,7 +810,8 @@ An app's privacy copy should state this list plainly rather than claim the serve
 **Threat:** injected JavaScript in the same origin can call `seal()`, `unseal()` and `loadCryptoKey()` directly, and use
 the app's `CircleClient` and `SyncEngine`. Non-extractable `CryptoKey` objects can't have their bytes read, but the
 attacker can still use them to encrypt, decrypt or sign anything, and can read what sits in the app's storage: the
-Secret Key, synced records, the keyring.
+Secret Key, synced records, the keyring. With `sealAtRest` the records and the keyring sit there sealed, and the script
+reads them through the engine while the device is unlocked.
 
 **Why conseal can't fix this:** XSS breaks the browser's same-origin boundary. Once arbitrary JavaScript runs on your
 page, it can use every API, conseal's included, as legitimately as your own code. This is an application-layer
