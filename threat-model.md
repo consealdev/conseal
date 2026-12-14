@@ -44,7 +44,7 @@ It has four layers, one per entry point of `@consealdev/conseal`:
 | **DEK** (Data Encryption Key) | A fresh AES-256-GCM key per record write and per blob, sealed under the AEK | Beside its ciphertext |
 | **Plaintext** | The app's data before sealing | JavaScript memory, and with sync, the app's `RecordStore` (§6) |
 | **Ciphertext** | AES-256-GCM sealed records and blobs | The server and its object storage, or the user's own storage |
-| **Identity key pairs** | The user's ECDH and ECDSA key pairs, for messages sealed to them and signatures they make | Public keys wherever the app publishes them. Private keys on the device, and with sync in the `keyring` record (§7) |
+| **Identity key pairs** | The user's ECDH and ECDSA key pairs, for messages sealed to them and signatures they make | Public keys wherever the app publishes them. Private keys on the device, and with sync in the keyring record of the `_keyring` collection (§7) |
 | **Passphrase check** | A salted PBKDF2 hash of the approving device's passphrase, with a digest of the sealed AEK | Sealed to the joining device, only while a join runs |
 | **Channel AEK** | An AES-256-GCM key shared by a channel's members, across users | Members' devices, as a non-extractable `CryptoKey` |
 | **Wrapped channel AEK** | The channel AEK under one member's circle AEK (AES-GCM, bound to the channel id) | The server, one per member |
@@ -625,8 +625,9 @@ between it and the files:
   store (§4.5), and its own Dropbox sign-in.
 - **Change files outside the app.** A record file deleted in Dropbox,
   rather than through a tombstone, is passed over by the pull, and the
-  devices that hold the record keep it. A file edited by hand fails to
-  open: the engine reports it as unreadable and goes on.
+  devices that hold the record keep it. The keyring's is written back
+  at the next sync of a device that holds it (§7.1). A file edited by
+  hand fails to open: the engine reports it as unreadable and goes on.
 
 ### 10.3 What the devices keep instead of a server
 
