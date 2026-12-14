@@ -48,8 +48,9 @@ info:
     - **One waiting request per device.** A new request from the same `deviceId` replaces the
       waiting one.
     - **A revoked device stays out.** Revoking deletes its wrapped AEK, and every route that names
-      it answers `403 device_revoked`. The server should tell the user when a revoked device
-      tries.
+      it answers `403 device_revoked`: these routes, and the sync routes, where each request names
+      its device in `Conseal-Device-Id` (`openapi.yaml`). The server should tell the user when a
+      revoked device tries.
     - **The last device can't be revoked**, so a user can't lock themselves out of their circle.
     - **Sizes are capped.** Each sealed or wrapped object is at most 8 KB of JSON.
 
