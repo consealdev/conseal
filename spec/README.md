@@ -63,8 +63,9 @@ Use `openapi.yaml` and `circle.yaml` as your build target. Four things are easy 
   never a separate setting, so a record the server accepts is always one it can store.
 - **No identity of its own.** The user id comes from the host app's sign-in, and every route acts on that user's data
   only.
-- **`keyring` always accepted.** The keyring collection is the client's, not the app's: the server accepts and lists it
-  without being configured with it.
+- **`_keyring` always accepted.** The keyring collection is the client's, not the app's: the server accepts and lists
+  it without being configured with it. A leading `_` marks the client's own collections, so no app's collection id
+  starts with one.
 
 ### Clients
 

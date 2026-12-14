@@ -438,7 +438,7 @@ proven gone.
 
 `identity` gives every device in the circle the same ECDH and ECDSA key pairs, so a message sealed to the user opens on
 any of their devices, and outlives the device that set the circle up. The pairs travel in the keyring, the one record
-of the contract's reserved `keyring` collection, sealed under the AEK like any record, so the server holds it without
+of the contract's reserved `_keyring` collection, sealed under the AEK like any record, so the server holds it without
 being able to open it.
 
 ### 7.1 What `SyncEngine` enforces
@@ -446,6 +446,10 @@ being able to open it.
 - **One identity, made once.** A sync creates the keyring only when it finds none on the server and none on the device,
   and pushes it under the contract's fixed id with no base version. Two devices that create one at once push the same
   record, so one push conflicts, and that device takes the other's keyring in place of its own.
+- **Written back when the server loses it.** Every sync pulls the keyring from the start, so a device that holds it
+  sees when the server no longer does, as when its file was deleted from the user's Dropbox, and pushes its copy again
+  with no base version in that same sync. When another device made a new one meanwhile, the push conflicts and this
+  device takes that one, as at creation.
 - **Nothing handed out early.** `identity` returns key pairs only once the server has taken them. A keyring this
   device made and hasn't pushed yet could still lose to another device's, and a message sealed to it would then open
   nowhere.
@@ -454,9 +458,9 @@ being able to open it.
   does. `identity` throws `KeyringError`, and the server's record stays: if the fault is this device's, such as a wrong
   key, the identity every other device holds isn't overwritten. A keyring the server sealed itself is refused the same
   way, so a server can't make a client take an identity of its own.
-- **Out of the app's reach.** No registry collection may be named `keyring` or take its id, so `get`, `save`,
-  `remove` and `importAll` never reach it, and a crafted export can't plant an identity. Sync events and the report's
-  counts leave it out, so its private keys never reach a listener.
+- **Out of the app's reach.** No registry collection's name or id may start with `_`, which marks the engine's own,
+  so `get`, `save`, `remove` and `importAll` never reach the keyring, and a crafted export can't plant an identity.
+  Sync events and the report's counts leave it out, so its private keys never reach a listener.
 - **Out of every export.** Exports and backups hold the registry's collections only. A file that carried the keyring
   would let whoever got it open every message sealed to the user.
 
@@ -466,12 +470,13 @@ being able to open it.
   app's `RecordStore`, in plaintext. `identity` imports them as non-extractable `CryptoKey`s, which keeps them out of
   what the app passes around, not out of the store. A script that can read the app's storage reads them, as it could
   open the keyring with the AEK anyway.
-- **An honest server, for one identity.** A server that hides the keyring from a device makes that device create a
-  second one, and can later serve either to either device. Both are the user's own, made on their devices, so this
-  costs messages, not secrecy: a message sealed to one doesn't open with the other. Against an honest server the fixed
-  record id and the `409` leave the user with one identity.
+- **An honest server, for one identity.** A server that hides the keyring from a device that doesn't hold it yet makes
+  that device create a second one, and can later serve either to either device. Both are the user's own, made on their
+  devices, so this costs messages, not secrecy: a message sealed to one doesn't open with the other. Against an honest
+  server the fixed record id and the `409` leave the user with one identity.
 - **The server, to keep it.** A recovery from the mnemonic gets the identity back from the server's copy. The mnemonic
-  derives the AEK, not the identity, so if the server's copy is gone, so is the identity.
+  derives the AEK, not the identity. A device that holds it writes the server's copy back once it is gone, but once
+  no such device is left, the identity is gone too.
 
 ### 7.3 What it doesn't do
 
