@@ -23,7 +23,8 @@ info:
     **Collections are ids, not names.** A collection id is an identifier the app assigns, such as
     `7f3a9c21`, never the collection's name, so the storage tier, its logs and its metrics never
     hold the app's vocabulary. The server accepts only the ids it is configured with (see
-    `getConfig`), and `keyring`, which no app configures (see *The keyring*).
+    `getConfig`), and `_keyring`, which no app configures (see *The keyring*). A leading `_` marks
+    the client's own collections, so no app's collection id starts with one.
 
     ## The record envelope
 
@@ -49,13 +50,13 @@ info:
 
     ## The keyring
 
-    The collection id `keyring` is reserved for the user's identity: an ECDH P-256 key pair that
+    The collection id `_keyring` is reserved for the user's identity: an ECDH P-256 key pair that
     messages to the user are sealed to, and an ECDSA P-256 key pair that signs as the user. It
     travels as a record sealed under the AEK, so every device in the user's circle holds the same
     pairs, and a device that joins the circle, or recovers it from the mnemonic, gets them from its
     next pull.
 
-    - **The server** accepts `keyring` without being configured with it, and lists it in
+    - **The server** accepts `_keyring` without being configured with it, and lists it in
       `getConfig`. It stores the record like any other, and no app may configure the id itself.
     - **The record** is the collection's only one, with the fixed id
       `00000000-0000-4000-8000-000000000000`, sealed as above. Its plaintext is
@@ -66,6 +67,13 @@ info:
       answers `409`, and the client takes `current` in place of the pairs it made. A client uses
       no pair it made before its push succeeds, so two clients that create the record at once end
       up with one identity. No client changes or deletes the record after that.
+    - **It is written back when lost.** On storage the user controls, such as their own Dropbox,
+      the record can be deleted outside any client. A client pulls the collection from the start
+      on every sync, and when it finds no record while it holds the keyring, it pushes its copy
+      again with a `baseVersion` of null, as at creation: a `409` means another client got there
+      first, and the client takes `current`. When its pull brings a different record, as one a
+      client that didn't hold the keyring created meanwhile, it takes that one in place of its
+      own. A server that keeps the record never sees this.
 
     ## Order and consistency
 
@@ -396,7 +404,9 @@ components:
 
     CollectionId:
       type: string
-      description: An identifier the app assigns, never the collection's name, or the reserved `keyring`
+      description: |
+        An identifier the app assigns, never the collection's name and never starting with `_`, or
+        the reserved `_keyring`
       pattern: '^[A-Za-z0-9_-]{1,64}$'
       examples:
         - 7f3a9c21
@@ -431,7 +441,7 @@ components:
       properties:
         collections:
           type: array
-          description: The collections the server accepts, `keyring` among them. Any other id answers `404`
+          description: The collections the server accepts, `_keyring` among them. Any other id answers `404`
           items:
             $ref: '#/components/schemas/CollectionLimits'
         maxBatchItems:
