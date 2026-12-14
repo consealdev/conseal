@@ -56,14 +56,17 @@ info:
       sealed AEK it held.
     - **One waiting request per device.** A new request from the same `deviceId` replaces the
       waiting one.
-    - **A revoked device stays out.** Revoking deletes its wrapped AEK, and every route that names
-      it answers `403 device_revoked`, whether in its path or body or in `Conseal-Device-Id`: the
-      routes here that name a device, the ones only a member calls, and the sync routes
-      (`openapi.yaml`). The server should tell the user when a revoked device tries.
+    - **A revoked device stays out.** Revoking deletes its wrapped AEK, and every route where it
+      acts answers `403 device_revoked`, whether it is named in the path or body or in
+      `Conseal-Device-Id`: the routes here that name a device, the ones only a member calls, and
+      the sync routes (`openapi.yaml`). Revoking it again is the exception: that succeeds, so a
+      retry is safe. The server should tell the user when a revoked device tries.
     - **The last device can't be revoked**, so a user can't lock themselves out of their circle.
     - **Sizes are capped.** Each sealed or wrapped object is at most 8 KB of JSON.
 
-    The errors share one body, `{ code, message }`, and a client acts on `code`. The threat model,
+    The errors share one body, `{ code, message }`, and a client acts on `code`, with the status
+    where one code has two: `unknown_device` is a `403` when the device in `Conseal-Device-Id`
+    isn't in the circle, and a `404` when the device in the path isn't. The threat model,
     `threat-model.md` at the root of the conseal repo, covers the circle routes in a section of their own.
 
 servers:

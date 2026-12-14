@@ -242,15 +242,18 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
 - **A device added without the ceremony.** A save with no join request is
   how setup and recovery work, and the server can't tell it from someone
   with the user's sign-in adding a device. That device holds a wrapped AEK
-  only its own passphrase and Secret Key open, so it gains no access, and
-  the server tells the user, so a device they don't know is noticed and
-  revoked. Without the AEK it can't seal a name either, so the device list
-  shows it with none.
+  only its own passphrase and Secret Key open, so it gains no access it
+  didn't have: only one that already held the AEK, such as a revoked
+  device, comes in able to read. The server tells the user either way, so
+  a device they don't know is noticed and revoked. Without the AEK it
+  can't seal a name either, so the device list shows it with none.
 - **Revoking.** The server deletes the revoked device's wrapped AEK,
   refuses it from then on, on the sync routes and on every circle route
   that names it, and tells the user when it tries again. What it can
-  still reach is what a new device reaches: the commitment, and a join
-  request that a member approves only by comparing the codes. A sync
+  still reach is what a new device reaches: the commitment, a join request
+  that a member approves only by comparing the codes, and a save with no
+  join request, which the server tells the user about. Holding the AEK,
+  an edited client can come back that way under a new id. A sync
   request, and a request to a circle route only a member calls, names its
   device in the `Conseal-Device-Id` header, which is the device's own
   word: it keeps out a revoked device that follows the contract, such as
