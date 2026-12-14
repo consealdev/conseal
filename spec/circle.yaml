@@ -12,9 +12,10 @@ info:
     the `CircleTransport` of `@consealdev/conseal/sync`, one route per method.
 
     **The server holds no keys.** It stores what devices hand it, and gives it back: each device's
-    wrapped AEK, the account's AEK commitment, join requests, and the AEK sealed to a joining device.
-    It never unwraps, unseals or checks any of them beyond their shape and size, and returns each
-    object exactly as it received it, fields it doesn't know included.
+    wrapped AEK and its name and platform sealed under the AEK, the account's AEK commitment, join
+    requests, and the AEK sealed to a joining device. It never unwraps, unseals or checks any of
+    them beyond their shape and size, and returns each object exactly as it received it, fields it
+    doesn't know included.
 
     **Auth is the host app's**, as for the sync routes in `openapi.yaml`: every route needs a
     signed-in user and acts on that user's own circle. No path or body names a user.
@@ -50,8 +51,7 @@ info:
       it answers `403 device_revoked`. The server should tell the user when a revoked device
       tries.
     - **The last device can't be revoked**, so a user can't lock themselves out of their circle.
-    - **Sizes are capped.** Each sealed or wrapped object is at most 8 KB of JSON, a device name 256
-      characters and a platform 64.
+    - **Sizes are capped.** Each sealed or wrapped object is at most 8 KB of JSON.
 
     The errors share one body, `{ code, message }`, and a client acts on `code`. The threat model,
     `threat-model.md` at the root of the conseal repo, covers the circle routes in a section of their own.
@@ -480,16 +480,25 @@ components:
           type: string
       additionalProperties: true
 
-    DeviceMeta:
+    SealedDeviceMeta:
       type: object
-      description: What a device says about itself in the device list
+      description: |
+        What a device says about itself in the device list, its name and platform, sealed under the
+        AEK by a device of the circle. Opaque to the server, which can't read the name.
+
+        A client seals it with AES-256-GCM under the AEK, a fresh 12-byte IV and a 128-bit tag
+        appended to the ciphertext, with the UTF-8 bytes of `conseal-device:v1:<deviceId>` as
+        additional data, so it opens only as that device's. The plaintext is UTF-8 JSON, an object
+        with the optional string fields `name`, at most 256 characters, and `platform`, at most 64,
+        followed by spaces to 2,048 bytes, so every device's sealed value is the same size and its
+        size tells one name from another to nobody.
+      required: [ciphertext, iv]
       properties:
-        name:
-          type: string
-          maxLength: 256
-        platform:
-          type: string
-          maxLength: 64
+        ciphertext:
+          $ref: '#/components/schemas/Base64'
+        iv:
+          $ref: '#/components/schemas/Base64'
+      additionalProperties: true
 
     WrappedAek:
       type: object
@@ -540,8 +549,8 @@ components:
             - $ref: '#/components/schemas/Base64'
         wrappedAek:
           $ref: '#/components/schemas/WrappedAek'
-        deviceMeta:
-          $ref: '#/components/schemas/DeviceMeta'
+        sealedMeta:
+          $ref: '#/components/schemas/SealedDeviceMeta'
 
     Device:
       type: object
@@ -549,12 +558,8 @@ components:
       properties:
         deviceId:
           $ref: '#/components/schemas/DeviceId'
-        name:
-          type: string
-          maxLength: 256
-        platform:
-          type: string
-          maxLength: 64
+        sealedMeta:
+          $ref: '#/components/schemas/SealedDeviceMeta'
         registeredAt:
           type: string
           format: date-time
@@ -582,8 +587,10 @@ components:
       properties:
         wrappedAek:
           $ref: '#/components/schemas/WrappedAek'
-        deviceMeta:
-          $ref: '#/components/schemas/DeviceMeta'
+        sealedMeta:
+          description: The device's sealed name and platform; absent keeps the one stored
+          allOf:
+            - $ref: '#/components/schemas/SealedDeviceMeta'
         challengeId:
           description: The join request this save completes; absent after a recovery or a re-wrap
           allOf:
@@ -593,7 +600,8 @@ components:
       type: object
       description: |
         A new device's join request, as conseal's `createJoinRequest` returns it. The server keeps
-        it as it arrived and returns it in `listJoins`.
+        it as it arrived and returns it in `listJoins`. It carries no name: the device seals its
+        name and platform with the save that finishes the join, once it holds the AEK.
       required: [deviceId, ephemeralPublicKey, createdAt]
       properties:
         deviceId:
@@ -604,8 +612,6 @@ components:
           type: string
           format: date-time
           description: The device's own clock; the server's receipt time is what counts
-        deviceMeta:
-          $ref: '#/components/schemas/DeviceMeta'
       additionalProperties: true
 
     JoinCreated:

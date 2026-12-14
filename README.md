@@ -7,8 +7,7 @@ holds it, and merging runs on the client, on plaintext.
 Conseal runs in your app: a library in the browser and a package in your
 ASP.NET Core backend. There is no hosted service. With no backend, the
 records and the circle are files in the app's folder on the user's own
-Dropbox, which holds what a backend would: ciphertext, wrapped keys and
-the devices' names.
+Dropbox, which holds what a backend would: ciphertext and wrapped keys.
 
 ## What an app gets
 
