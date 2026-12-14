@@ -448,8 +448,9 @@ being able to open it.
   record, so one push conflicts, and that device takes the other's keyring in place of its own.
 - **Written back when the server loses it.** Every sync pulls the keyring from the start, so a device that holds it
   sees when the server no longer does, as when its file was deleted from the user's Dropbox, and pushes its copy again
-  with no base version in that same sync. When another device made a new one meanwhile, the push conflicts and this
-  device takes that one, as at creation.
+  with no base version in that same sync. When a device that didn't hold it made a new one first, as one that joins or
+  recovers before any device that holds it syncs, this device takes that one instead, as at creation: its pull brings
+  it, or its push conflicts with it.
 - **Nothing handed out early.** `identity` returns key pairs only once the server has taken them. A keyring this
   device made and hasn't pushed yet could still lose to another device's, and a message sealed to it would then open
   nowhere.
@@ -475,8 +476,8 @@ being able to open it.
   devices, so this costs messages, not secrecy: a message sealed to one doesn't open with the other. Against an honest
   server the fixed record id and the `409` leave the user with one identity.
 - **The server, to keep it.** A recovery from the mnemonic gets the identity back from the server's copy. The mnemonic
-  derives the AEK, not the identity. A device that holds it writes the server's copy back once it is gone, but once
-  no such device is left, the identity is gone too.
+  derives the AEK, not the identity. Once the server's copy is gone, the identity comes back only if a device that
+  holds it syncs before one that doesn't: the first keyring the server holds again is the one every device takes.
 
 ### 7.3 What it doesn't do
 
