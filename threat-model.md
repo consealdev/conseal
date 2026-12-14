@@ -42,7 +42,7 @@ It has four layers, one per entry point of `@consealdev/conseal`:
 | **Passphrase** | The user's chosen credential, combined with the SK in PBKDF2 | The user's memory |
 | **BIP-39 mnemonic** | 24 words the AEK is derived from, kept as an offline backup | The user's written record only |
 | **DEK** (Data Encryption Key) | A fresh AES-256-GCM key per record write and per blob, sealed under the AEK | Beside its ciphertext |
-| **Plaintext** | The app's data before sealing | JavaScript memory, and with sync, the app's `RecordStore` (§6) |
+| **Plaintext** | The app's data before sealing | JavaScript memory, and with sync, the app's `RecordStore` (§6), unless the engine seals it there |
 | **Ciphertext** | AES-256-GCM sealed records and blobs | The server and its object storage, or the user's own storage |
 | **Identity key pairs** | The user's ECDH and ECDSA key pairs, for messages sealed to them and signatures they make | Public keys wherever the app publishes them. Private keys on the device, and with sync in the keyring record of the `_keyring` collection (§7) |
 | **Passphrase check** | A salted PBKDF2 hash of the approving device's passphrase, with a digest of the sealed AEK | Sealed to the joining device, only while a join runs |
@@ -282,6 +282,10 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   checks it against the device's commitment before holding it. That sealed copy sits on the device, outside the
   store, and opens with whatever sealed it, without the passphrase: it is the app's to guard. A script running in the
   page can use the AEK and read the Secret Key (§12.1).
+  With `sealAtRest`, the sync engine uses a key derived from the AEK to keep
+  the records it holds in the app's `RecordStore` sealed too (§6.7). It
+  needs the AEK in memory only, so what sits on the device opens only while
+  the client is unlocked.
 - **The sign-in.** Setup and recovery register a device on the strength
   of the user's sign-in alone. Such a device gains no access it didn't
   have (§4.4), but the device list is only as trustworthy as the sign-in.
@@ -437,9 +441,25 @@ proven gone.
   field-level clock, keeps the newer value when a dishonest server serves a stale one, and the engine pushes it back.
   The built-in `lastWriteWins` compares nothing: with no change pending, it takes the server's value, stale or not.
   Pick it for data where that's acceptable.
-- **Plaintext at rest.** Records are plaintext in the app's `RecordStore`, by design: queries, indexes and merges run
-  on them, and encryption happens at the network boundary. Anything that can read the app's storage reads the
-  records.
+- **Plaintext at rest, unless `sealAtRest`.** By default records are
+  plaintext in the app's `RecordStore`, by design: queries, indexes and
+  merges run on them, and encryption happens at the network boundary.
+  Anything that can read the app's storage reads the records. With
+  `sealAtRest` the engine seals each record's whole value in the store, a
+  collection's local-only fields included, under a key derived from the AEK,
+  with the record's collection and id as associated data, so a value moved
+  to another record doesn't open. It needs a keyring that holds the AEK in
+  memory only (§4.5), derives the key for each call and never keeps it, and
+  opens a record into memory only while the client is unlocked: a locked
+  engine opens and writes no record. What the app's storage then shows is
+  the number of records in each collection, their ids and sizes, their
+  server versions, schema versions, rejection marks and write counts, and
+  which wait for a sync or for a delete to go out, but no value. A store
+  that indexes inside a value finds the sealed value, so the app sorts and
+  searches in memory. A script running in the page while the device is
+  unlocked still reads the records through the engine (§12.1). A record
+  sealed under another AEK doesn't open, so the app clears the store when
+  the AEK is replaced.
 - **The `Keyring`.** The engine asks it for the AEK at the start of every sync and holds the AEK only for that sync. A
   locked `Keyring` stops the sync before anything is sent.
 - **One engine per store.** The compare-and-set protects writes from the app and the engine, and from two engines
@@ -452,6 +472,10 @@ proven gone.
 - **Hide activity.** Pushes happen when the app calls `sync`, a batch shows which records changed together, and record
   sizes aren't padded (§11).
 - **Rotate keys.** A revoked device keeps the AEK it held, and every record sealed under it.
+- **Stop a write to the device's store.** With `sealAtRest` a stored value is bound to its collection and id, not to a
+  version: someone who can write the app's storage can put an older sealed value of the same record back, and the
+  engine opens it as the record's value. The server version and the pending mark sit in the clear and can be changed
+  too. What the seal takes from them is a value of their own: they don't hold the key.
 
 ---
 
@@ -490,9 +514,9 @@ being able to open it.
 ### 7.2 What it relies on
 
 - **Plaintext at rest.** On the device the keyring is a record like any other: the private keys sit as JWKs in the
-  app's `RecordStore`, in plaintext. `identity` imports them as non-extractable `CryptoKey`s, which keeps them out of
-  what the app passes around, not out of the store. A script that can read the app's storage reads them, as it could
-  open the keyring with the AEK anyway.
+  app's `RecordStore`, in plaintext, or sealed with the rest of the record under `sealAtRest` (§6.7). `identity` imports
+  them as non-extractable `CryptoKey`s, which keeps them out of what the app passes around, not out of the store. In
+  plaintext, a script that can read the app's storage reads them, as it could open the keyring with the AEK anyway.
 - **An honest server, for one identity.** A server that hides the keyring from a device that doesn't hold it yet makes
   that device create a second one, and can later serve either to either device. Both are the user's own, made on their
   devices, so this costs messages, not secrecy: a message sealed to one doesn't open with the other. Against an honest
@@ -547,7 +571,8 @@ object storage, through presigned URLs.
   `BlobNotFoundError` on the other devices, and one that drops a reference leaves the blob on the server until it's
   detached or its record deleted.
 - **The device's storage.** A blob waiting to upload sits sealed in the `RecordStore`, with its DEK beside it in the
-  record's plaintext value. Anything that can read the app's storage reads it, as it reads the records.
+  record's plaintext value. Anything that can read the app's storage reads it, as it reads the records, unless the
+  engine seals them (`sealAtRest`, §6.7).
 - **The backend's storage rules.** The server presigns each upload for the sealed size it was told; the bucket's CORS
   rules, access policies and the lifetime of its URLs are the backend's.
 
@@ -695,7 +720,9 @@ all cut, a revoked device:
 - can rewrite the circle's files, as anyone with the login can (§10.3)
 
 A device is locked at rest only when its app keeps the AEK in memory
-alone, or has called `lock()` (§4.5). Then the risk is someone who knows
+alone, or has called `lock()` (§4.5), and the records it pulled are locked
+too only when the engine seals them (`sealAtRest`, §6.7): otherwise they
+sit in plaintext in the app's store. Then the risk is someone who knows
 the passphrase, or a device taken while unlocked. Otherwise the AEK sits
 in the device's store, and whoever holds the device opens what it pulls.
 
@@ -783,7 +810,8 @@ An app's privacy copy should state this list plainly rather than claim the serve
 **Threat:** injected JavaScript in the same origin can call `seal()`, `unseal()` and `loadCryptoKey()` directly, and use
 the app's `CircleClient` and `SyncEngine`. Non-extractable `CryptoKey` objects can't have their bytes read, but the
 attacker can still use them to encrypt, decrypt or sign anything, and can read what sits in the app's storage: the
-Secret Key, synced records, the keyring.
+Secret Key, synced records, the keyring. With `sealAtRest` the records and the keyring sit there sealed, and the script
+reads them through the engine while the device is unlocked.
 
 **Why conseal can't fix this:** XSS breaks the browser's same-origin boundary. Once arbitrary JavaScript runs on your
 page, it can use every API, conseal's included, as legitimately as your own code. This is an application-layer
