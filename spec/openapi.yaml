@@ -71,7 +71,9 @@ info:
       the record can be deleted outside any client. A client pulls the collection from the start
       on every sync, and when it finds no record while it holds the keyring, it pushes its copy
       again with a `baseVersion` of null, as at creation: a `409` means another client got there
-      first, and the client takes `current`. A server that keeps the record never sees this.
+      first, and the client takes `current`. When its pull brings a different record, as one a
+      client that didn't hold the keyring created meanwhile, it takes that one in place of its
+      own. A server that keeps the record never sees this.
 
     ## Order and consistency
 
