@@ -226,10 +226,11 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   a Secret Key, or the new device's private key.
 - **What it sees.** When devices join and are revoked, and how many there
   are. It doesn't see what their users call them: a device seals its name
-  and platform under the AEK, bound to its own id, and the join request
-  carries neither, so the approving device shows the code and when the
-  request came in. Each request's user agent still tells it what kind of
-  device sent it (§11).
+  and platform under the AEK, padded to one size so the size doesn't give
+  the name away, and bound to its own id. The join request carries
+  neither, so the approving device shows the code and when the request
+  came in. Each request's user agent still tells it what kind of device
+  sent it (§11).
 - **A substituted commitment.** The commitment is written once. A server that changes it, or lies about it from the
   start, can make every join fail. It can't make a device take a key of its own that way: the codes cover the
   commitment, so a lie shows as codes that differ, and the passphrase check decides which key a new device takes.
@@ -728,7 +729,7 @@ Sealing hides content, not the shape of the activity around it. A server that fo
 | The user id | Whose data it is |
 | Collection ids | How many kinds of data the app keeps, though not what they are: ids are assigned, never names |
 | Record ids | How many records each collection holds. Ids are random UUIDs, so they don't tell when a record was made |
-| Ciphertext and blob sizes | Roughly how large each record and blob is. Nothing is padded |
+| Ciphertext and blob sizes | Roughly how large each record and blob is. Neither is padded |
 | When each write, delete and pull happens | How active the user is, and when. `seq` orders writes; `deletedAt` and request times date them |
 | Which records change together | Records pushed in one batch were probably edited together |
 | The circle's devices | When devices join and are revoked, and how many there are (§4.4) |

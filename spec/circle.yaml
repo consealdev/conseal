@@ -489,7 +489,9 @@ components:
         A client seals it with AES-256-GCM under the AEK, a fresh 12-byte IV and a 128-bit tag
         appended to the ciphertext, with the UTF-8 bytes of `conseal-device:v1:<deviceId>` as
         additional data, so it opens only as that device's. The plaintext is UTF-8 JSON, an object
-        with the optional string fields `name`, at most 256 characters, and `platform`, at most 64.
+        with the optional string fields `name`, at most 256 characters, and `platform`, at most 64,
+        followed by spaces to 2,048 bytes, so every device's sealed value is the same size and its
+        size tells one name from another to nobody.
       required: [ciphertext, iv]
       properties:
         ciphertext:
