@@ -484,8 +484,12 @@ components:
       type: object
       description: |
         What a device says about itself in the device list, its name and platform, sealed under the
-        AEK by a device of the circle, as conseal's `CircleClient` seals it. Opaque to the server,
-        which can't read the name.
+        AEK by a device of the circle. Opaque to the server, which can't read the name.
+
+        A client seals it with AES-256-GCM under the AEK, a fresh 12-byte IV and a 128-bit tag
+        appended to the ciphertext, with the UTF-8 bytes of `conseal-device:v1:<deviceId>` as
+        additional data, so it opens only as that device's. The plaintext is UTF-8 JSON, an object
+        with the optional string fields `name`, at most 256 characters, and `platform`, at most 64.
       required: [ciphertext, iv]
       properties:
         ciphertext:

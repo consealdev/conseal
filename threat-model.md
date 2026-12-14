@@ -219,23 +219,30 @@ checks where the AEK came from as `CircleClient` does.
 
 The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
 
-- **What it holds.** Each device's wrapped AEK and its name and platform sealed under the AEK, the AEK commitment, and
-  while a join waits, the new device's public key, then the AEK and a passphrase check sealed to that key. None of it
-  opens without what stays on the devices: a passphrase and a Secret Key, or the new device's private key.
-- **What it sees.** When devices join and are revoked, and how many there are. It doesn't see what their users call
-  them: a device seals its name and platform under the AEK, bound to its own id, and the join request carries neither,
-  so the approving device shows the code and when the request came in. Each request's user agent still tells it what
-  kind of device sent it (§11).
+- **What it holds.** Each device's wrapped AEK and its name and platform
+  sealed under the AEK, the AEK commitment, and while a join waits, the new
+  device's public key, then the AEK and a passphrase check sealed to that
+  key. None of it opens without what stays on the devices: a passphrase and
+  a Secret Key, or the new device's private key.
+- **What it sees.** When devices join and are revoked, and how many there
+  are. It doesn't see what their users call them: a device seals its name
+  and platform under the AEK, bound to its own id, and the join request
+  carries neither, so the approving device shows the code and when the
+  request came in. Each request's user agent still tells it what kind of
+  device sent it (§11).
 - **A substituted commitment.** The commitment is written once. A server that changes it, or lies about it from the
   start, can make every join fail. It can't make a device take a key of its own that way: the codes cover the
   commitment, so a lie shows as codes that differ, and the passphrase check decides which key a new device takes.
 - **A replayed join.** A join request is used once and expires by the server's clock, so an old approval can't
   complete a later join. A dishonest server can keep a request open longer; approving it still needs the code
   comparison.
-- **A device added without the ceremony.** A save with no join request is how setup and recovery work, and the server
-  can't tell it from someone with the user's sign-in adding a device. That device holds a wrapped AEK only its own
-  passphrase and Secret Key open, so it gains no access, and the server tells the user, so a device they don't know is
-  noticed and revoked. Without the AEK it can't seal a name either, so the device list shows it with none.
+- **A device added without the ceremony.** A save with no join request is
+  how setup and recovery work, and the server can't tell it from someone
+  with the user's sign-in adding a device. That device holds a wrapped AEK
+  only its own passphrase and Secret Key open, so it gains no access, and
+  the server tells the user, so a device they don't know is noticed and
+  revoked. Without the AEK it can't seal a name either, so the device list
+  shows it with none.
 - **Revoking.** The server deletes the revoked device's wrapped AEK, refuses it from then on, and tells the user when
   it tries again. The device keeps the AEK it held (§4.6).
 
@@ -728,9 +735,10 @@ Sealing hides content, not the shape of the activity around it. A server that fo
 | Channel membership | Who is in which channel, when invites happen, and the size and timing of what members write (§5.4) |
 | The client's IP address and user agent | What the transport always shows |
 
-It doesn't see the plaintext, field names, collection names, device names, the AEK or any DEK, or the merge's clocks.
-No vector clock travels in the clear, where it would count the user's devices and their edits: the clocks a merge needs
-travel inside the ciphertext.
+It doesn't see the plaintext, field names, collection names, device names,
+the AEK or any DEK, or the merge's clocks. No vector clock travels in the
+clear, where it would count the user's devices and their edits: the clocks a
+merge needs travel inside the ciphertext.
 
 An app's privacy copy should state this list plainly rather than claim the server learns nothing.
 
