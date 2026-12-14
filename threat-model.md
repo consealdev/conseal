@@ -458,7 +458,8 @@ being able to open it.
   own goes up with no base version, conflicts, and stops retrying (`unreadable_conflict`), as any unreadable conflict
   does. `identity` throws `KeyringError`, and the server's record stays: if the fault is this device's, such as a wrong
   key, the identity every other device holds isn't overwritten. A keyring the server sealed itself is refused the same
-  way, so a server can't make a client take an identity of its own.
+  way, so a server can't make a client take an identity of its own. Once the server's keyring is gone, as when its file
+  was deleted from the user's Dropbox, this device's goes up again with no base version, as at creation.
 - **Out of the app's reach.** No registry collection's name or id may start with `_`, which marks the engine's own,
   so `get`, `save`, `remove` and `importAll` never reach the keyring, and a crafted export can't plant an identity.
   Sync events and the report's counts leave it out, so its private keys never reach a listener.
