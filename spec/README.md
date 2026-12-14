@@ -29,8 +29,13 @@ Beside the routes, `info.description` in [`openapi.yaml`](openapi.yaml) holds th
   and is written back when the storage loses it
 - **Order and consistency:** a server-assigned `seq` and a signed cursor, so a pull never skips a write and no client
   clock is involved
-- **What a client does with each answer:** a `409` is a merge instruction, `400` and `413` are permanent, `429` and
-  `5xx` are transient
+- **Every request names its device:** the `Conseal-Device-Id` header
+  carries the device's id in the user's circle, and the server refuses a
+  device the circle doesn't have, or revoked
+- **What a client does with each answer:** a `409` is a merge
+  instruction, `400` and `413` are permanent, a `403` with
+  `unknown_device` or `device_revoked` means the device is out of the
+  circle, `429` and `5xx` are transient
 
 [`circle.yaml`](circle.yaml), the circle routes: the server side of the `CircleTransport` of `@consealdev/conseal/sync`, one route per
 method.
@@ -48,6 +53,10 @@ method.
 Its `info.description` holds the ceremony and the rules the server enforces: the commitment written once, join
 requests short-lived and used once by the server's clock, revoked devices kept out, and the last device kept in.
 
+The routes only a member calls, to list the devices, revoke one, list
+the join requests and decide one, name the calling device in
+`Conseal-Device-Id`, as the sync routes do.
+
 conseal's [threat model](../threat-model.md) says what a server that follows the contract still learns, and what one
 that doesn't can still do.
 
@@ -55,7 +64,8 @@ that doesn't can still do.
 
 ### Backend implementations
 
-Use `openapi.yaml` and `circle.yaml` as your build target. Four things are easy to get wrong:
+Use `openapi.yaml` and `circle.yaml` as your build target. Five things
+are easy to get wrong:
 
 - **`seq` in commit order, read consistently.** A pull must never skip a write, so the server assigns `seq` as writes
   commit and pages from a strongly consistent read. An eventually consistent index can show a later write before an
@@ -64,6 +74,10 @@ Use `openapi.yaml` and `circle.yaml` as your build target. Four things are easy 
   never a separate setting, so a record the server accepts is always one it can store.
 - **No identity of its own.** The user id comes from the host app's sign-in, and every route acts on that user's data
   only.
+- **The calling device.** Each sync request, and each request to a circle
+  route only a member calls, names its device in `Conseal-Device-Id`, and
+  the server looks it up in the user's circle: a request from a device the
+  circle doesn't have, or revoked, is refused.
 - **`_keyring` always accepted.** The keyring collection is the client's, not the app's: the server accepts and lists
   it without being configured with it. A leading `_` marks the client's own collections, so no app's collection id
   starts with one.

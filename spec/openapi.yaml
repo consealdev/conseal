@@ -20,6 +20,14 @@ info:
     id from the host app's own sign-in. No path or body names a user: every route acts on the
     caller's own data.
 
+    **Every request names its device.** The client sends its device's id in the user's circle
+    (`circle.yaml`) in the `Conseal-Device-Id` header, on every route. The server refuses a request
+    without it (`400 invalid_request`), from a device the circle doesn't have
+    (`403 unknown_device`), or from one it revoked (`403 device_revoked`), so a revoked device stops
+    syncing, as the circle routes a member calls refuse it too. The header is the device's own
+    word: it keeps out a device that follows the contract, such as one the user forgot, but not
+    someone who holds a revoked device and edits its requests to name another device of the circle.
+
     **Collections are ids, not names.** A collection id is an identifier the app assigns, such as
     `7f3a9c21`, never the collection's name, so the storage tier, its logs and its metrics never
     hold the app's vocabulary. The server accepts only the ids it is configured with (see
@@ -97,6 +105,8 @@ info:
     | item `400` or `413` | permanent for this record | stops retrying it; after a `413`, moves the content to a blob or splits the record |
     | `400` with `invalid_cursor` | the cursor can't be used | drops it and pulls from the start |
     | `401` | not signed in | goes through the host app's sign-in |
+    | `403` with `unknown_device` or `device_revoked` | the device isn't in the user's circle: it never joined, or was revoked | stops syncing: the device joins the circle again, or recovers it |
+    | `403` with another code, or none | refused by something other than this contract, such as the host app's own authorization or a proxy | treats it as a failure of that collection |
     | `404` | the collection isn't configured, or has no blobs | stops syncing it: a configuration error, not a transient one |
     | `413` | the request is too large | sends fewer items |
     | `429`, `5xx`, or no answer | transient | retries later with backoff, after `Retry-After` when given |
@@ -130,6 +140,9 @@ servers:
 paths:
 
   /:
+    parameters:
+      - $ref: '#/components/parameters/deviceId'
+
     get:
       operationId: getConfig
       summary: Read the collections and limits
@@ -149,13 +162,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SyncConfig'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
 
   /{collectionId}:
     parameters:
+      - $ref: '#/components/parameters/deviceId'
       - $ref: '#/components/parameters/collectionId'
 
     get:
@@ -195,6 +213,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '429':
@@ -233,6 +253,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
@@ -242,6 +264,7 @@ paths:
 
   /{collectionId}/{recordId}/blobs/{blobId}:
     parameters:
+      - $ref: '#/components/parameters/deviceId'
       - $ref: '#/components/parameters/collectionId'
       - $ref: '#/components/parameters/recordId'
       - $ref: '#/components/parameters/blobId'
@@ -271,6 +294,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
@@ -295,6 +320,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '429':
@@ -313,6 +340,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '429':
@@ -321,6 +350,14 @@ paths:
 components:
 
   parameters:
+
+    deviceId:
+      name: Conseal-Device-Id
+      in: header
+      required: true
+      description: The calling device's id in the user's circle (`circle.yaml`)
+      schema:
+        $ref: '#/components/schemas/DeviceId'
 
     collectionId:
       name: collectionId
@@ -358,8 +395,9 @@ components:
 
     BadRequest:
       description: |
-        The request is malformed (`invalid_request`), names an id twice (`duplicate_id`), or
-        carries a cursor that isn't valid for this user and collection (`invalid_cursor`)
+        The request is malformed or names no device in `Conseal-Device-Id` (`invalid_request`),
+        names an id twice (`duplicate_id`), or carries a cursor that isn't valid for this user and
+        collection (`invalid_cursor`)
       content:
         application/json:
           schema:
@@ -367,6 +405,15 @@ components:
 
     Unauthenticated:
       description: No signed-in user (`unauthenticated`); the host app's sign-in decides how to answer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Forbidden:
+      description: |
+        The device in `Conseal-Device-Id` isn't in the user's circle (`unknown_device`), or was
+        revoked (`device_revoked`)
       content:
         application/json:
           schema:
@@ -420,6 +467,14 @@ components:
       pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
       examples:
         - 3b2f6c1e-8d4a-4f0b-9c7e-5a1d2e3f4b6c
+
+    DeviceId:
+      type: string
+      description: A device's id in the user's circle, as `circle.yaml` has it
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      examples:
+        - 6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c
 
     Version:
       type: string
@@ -665,6 +720,8 @@ components:
             - invalid_cursor
             - duplicate_id
             - unauthenticated
+            - unknown_device
+            - device_revoked
             - unknown_collection
             - blobs_disabled
             - too_many_items

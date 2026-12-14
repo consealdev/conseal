@@ -20,6 +20,15 @@ info:
     **Auth is the host app's**, as for the sync routes in `openapi.yaml`: every route needs a
     signed-in user and acts on that user's own circle. No path or body names a user.
 
+    **The routes only a member calls name the device.** Listing the devices, revoking one, listing
+    the join requests and deciding one need the calling device's id in the `Conseal-Device-Id`
+    header, as the sync routes do. The server refuses a request without it (`400 invalid_request`),
+    from a device the circle doesn't have (`403 unknown_device`), or from one it revoked
+    (`403 device_revoked`). The other routes don't take it: a device calls them before it is a
+    member, or they name it in their path or body. The header is the device's own word: it keeps
+    out a device that follows the contract, not someone who edits its requests to name another
+    device of the circle.
+
     ## The ceremony
 
     1. The first device creates the circle (`createCircle`): the AEK commitment and its own wrapped
@@ -47,13 +56,17 @@ info:
       sealed AEK it held.
     - **One waiting request per device.** A new request from the same `deviceId` replaces the
       waiting one.
-    - **A revoked device stays out.** Revoking deletes its wrapped AEK, and every route that names
-      it answers `403 device_revoked`. The server should tell the user when a revoked device
-      tries.
+    - **A revoked device stays out.** Revoking deletes its wrapped AEK, and every route where it
+      acts answers `403 device_revoked`, whether it is named in the path or body or in
+      `Conseal-Device-Id`: the routes here that name a device, the ones only a member calls, and
+      the sync routes (`openapi.yaml`). Revoking it again is the exception: that succeeds, so a
+      retry is safe. The server should tell the user when a revoked device tries.
     - **The last device can't be revoked**, so a user can't lock themselves out of their circle.
     - **Sizes are capped.** Each sealed or wrapped object is at most 8 KB of JSON.
 
-    The errors share one body, `{ code, message }`, and a client acts on `code`. The threat model,
+    The errors share one body, `{ code, message }`, and a client acts on `code`, with the status
+    where one code has two: `unknown_device` is a `403` when the device in `Conseal-Device-Id`
+    isn't in the circle, and a `404` when the device in the path isn't. The threat model,
     `threat-model.md` at the root of the conseal repo, covers the circle routes in a section of their own.
 
 servers:
@@ -120,6 +133,8 @@ paths:
       operationId: listDevices
       summary: List the circle's devices
       description: The devices in the circle, revoked ones left out.
+      parameters:
+        - $ref: '#/components/parameters/callingDevice'
       responses:
         '200':
           description: The circle's devices
@@ -127,8 +142,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeviceList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -143,6 +162,8 @@ paths:
         Deletes the device's wrapped AEK and keeps it out from then on. Revoking a device that is
         already revoked succeeds, so a retry is safe. The device keeps the AEK it already holds:
         revoking stops it syncing, it doesn't take the key back.
+      parameters:
+        - $ref: '#/components/parameters/callingDevice'
       responses:
         '204':
           description: The device is revoked
@@ -150,6 +171,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -227,6 +250,8 @@ paths:
       operationId: listJoins
       summary: List the join requests waiting for approval
       description: The account's join requests that are still pending and not expired, oldest first.
+      parameters:
+        - $ref: '#/components/parameters/callingDevice'
       responses:
         '200':
           description: The waiting join requests
@@ -234,8 +259,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/JoinList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -310,6 +339,8 @@ paths:
         A trusted device hands the new device the AEK and a check of its own passphrase, each
         sealed to the request's public key. It calls this only after the user has confirmed the
         verification codes match.
+      parameters:
+        - $ref: '#/components/parameters/callingDevice'
       requestBody:
         required: true
         content:
@@ -323,6 +354,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -339,6 +372,8 @@ paths:
     post:
       operationId: denyJoin
       summary: Refuse a join request
+      parameters:
+        - $ref: '#/components/parameters/callingDevice'
       responses:
         '204':
           description: The request is denied
@@ -346,6 +381,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -373,6 +410,14 @@ components:
       schema:
         $ref: '#/components/schemas/ChallengeId'
 
+    callingDevice:
+      name: Conseal-Device-Id
+      in: header
+      required: true
+      description: The id of the device that calls, in the user's circle
+      schema:
+        $ref: '#/components/schemas/DeviceId'
+
   headers:
 
     Retry-After:
@@ -384,7 +429,9 @@ components:
   responses:
 
     BadRequest:
-      description: A malformed path or body, or a value over its size cap (`invalid_request`)
+      description: |
+        A malformed path, body or `Conseal-Device-Id`, or a value over its size cap
+        (`invalid_request`)
       content:
         application/json:
           schema:
@@ -399,8 +446,8 @@ components:
 
     Forbidden:
       description: |
-        The device is revoked (`device_revoked`), or the join request isn't for this device
-        (`join_mismatch`)
+        The device in `Conseal-Device-Id` isn't in the circle (`unknown_device`), the device is
+        revoked (`device_revoked`), or the join request isn't for this device (`join_mismatch`)
       content:
         application/json:
           schema:
