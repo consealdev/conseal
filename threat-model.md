@@ -282,8 +282,9 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   checks it against the device's commitment before holding it. That sealed copy sits on the device, outside the
   store, and opens with whatever sealed it, without the passphrase: it is the app's to guard. A script running in the
   page can use the AEK and read the Secret Key (§12.1).
-- **The sign-in.** Setup and recovery register a device on the strength of the user's sign-in alone. Such a device
-  gains no access, but the device list is only as trustworthy as the sign-in.
+- **The sign-in.** Setup and recovery register a device on the strength
+  of the user's sign-in alone. Such a device gains no access it didn't
+  have (§4.4), but the device list is only as trustworthy as the sign-in.
 
 ### 4.6 What it doesn't do
 

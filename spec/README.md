@@ -64,7 +64,8 @@ that doesn't can still do.
 
 ### Backend implementations
 
-Use `openapi.yaml` and `circle.yaml` as your build target. Five things are easy to get wrong:
+Use `openapi.yaml` and `circle.yaml` as your build target. Five things
+are easy to get wrong:
 
 - **`seq` in commit order, read consistently.** A pull must never skip a write, so the server assigns `seq` as writes
   commit and pages from a strongly consistent read. An eventually consistent index can show a later write before an
