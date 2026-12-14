@@ -23,10 +23,10 @@ info:
     **Every request names its device.** The client sends its device's id in the user's circle
     (`circle.yaml`) in the `Conseal-Device-Id` header, on every route. The server refuses a request
     without it (`400 invalid_request`), from a device the circle doesn't have
-    (`403 unknown_device`), or from one it revoked (`403 device_revoked`), so a revoked device
-    stops syncing as it stops reaching the circle routes. The header is the device's own word: it
-    keeps out a device that follows the contract, such as one the user forgot, but not someone who
-    holds a revoked device and edits its requests to name another device of the circle.
+    (`403 unknown_device`), or from one it revoked (`403 device_revoked`), so a revoked device stops
+    syncing, as the circle routes a member calls refuse it too. The header is the device's own
+    word: it keeps out a device that follows the contract, such as one the user forgot, but not
+    someone who holds a revoked device and edits its requests to name another device of the circle.
 
     **Collections are ids, not names.** A collection id is an identifier the app assigns, such as
     `7f3a9c21`, never the collection's name, so the storage tier, its logs and its metrics never
@@ -105,7 +105,8 @@ info:
     | item `400` or `413` | permanent for this record | stops retrying it; after a `413`, moves the content to a blob or splits the record |
     | `400` with `invalid_cursor` | the cursor can't be used | drops it and pulls from the start |
     | `401` | not signed in | goes through the host app's sign-in |
-    | `403` | the device isn't in the user's circle: it never joined, or was revoked | stops syncing: the device joins the circle again, or recovers it |
+    | `403` with `unknown_device` or `device_revoked` | the device isn't in the user's circle: it never joined, or was revoked | stops syncing: the device joins the circle again, or recovers it |
+    | `403` with another code, or none | refused by something other than this contract, such as the host app's own authorization or a proxy | treats it as a failure of that collection |
     | `404` | the collection isn't configured, or has no blobs | stops syncing it: a configuration error, not a transient one |
     | `413` | the request is too large | sends fewer items |
     | `429`, `5xx`, or no answer | transient | retries later with backoff, after `Retry-After` when given |

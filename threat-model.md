@@ -230,8 +230,9 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   the name away, and bound to its own id. The join request carries
   neither, so the approving device shows the code and when the request
   came in. Each request's user agent still tells it what kind of device
-  sent it (§11). Each sync request names its device, so it also sees which
-  device makes each one.
+  sent it (§11). Each sync request, and each request to a circle route
+  only a member calls, names its device, so it also sees which device
+  makes each one.
 - **A substituted commitment.** The commitment is written once. A server that changes it, or lies about it from the
   start, can make every join fail. It can't make a device take a key of its own that way: the codes cover the
   commitment, so a lie shows as codes that differ, and the passphrase check decides which key a new device takes.
@@ -246,14 +247,19 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
   revoked. Without the AEK it can't seal a name either, so the device list
   shows it with none.
 - **Revoking.** The server deletes the revoked device's wrapped AEK,
-  refuses it from then on, on the circle routes and the sync routes alike,
-  and tells the user when it tries again. A sync request names its device
-  in the `Conseal-Device-Id` header, which is the device's own word: it
-  keeps out a revoked device that follows the contract, such as one the
-  user forgot, but someone who holds the device and edits its requests can
-  name another device of the circle, and goes on syncing for as long as
-  the device's sign-in lasts. A blob URL presigned before the revoke works
-  until it expires. The device keeps the AEK it held (§4.6).
+  refuses it from then on, on the sync routes and on every circle route
+  that names it, and tells the user when it tries again. What it can
+  still reach is what a new device reaches: the commitment, and a join
+  request that a member approves only by comparing the codes. A sync
+  request, and a request to a circle route only a member calls, names its
+  device in the `Conseal-Device-Id` header, which is the device's own
+  word: it keeps out a revoked device that follows the contract, such as
+  one the user forgot, but someone who holds the device and edits its
+  requests can name another device of the circle. They then go on
+  syncing, and managing the circle, revoking the user's other devices
+  included, for as long as the device's sign-in lasts. A blob URL
+  presigned before the revoke works until it expires. The device keeps
+  the AEK it held (§4.6).
 
 ### 4.5 What it relies on
 
@@ -278,11 +284,11 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
 
 ### 4.6 What it doesn't do
 
-- **Rotate keys.** A revoked device stops syncing (§4.4) but keeps the
-  AEK it held, and can open everything sealed under it. Making a revoked device
-  unable to read new data needs AEK rotation, which this version doesn't
-  define. On the user's own storage it doesn't even stop syncing until
-  every sign-in it has there is cut (§10.4).
+- **Rotate keys.** A revoked device that follows the contract stops syncing
+  (§4.4) but keeps the AEK it held, and can open everything sealed under it.
+  Making a revoked device unable to read new data needs AEK rotation, which
+  this version doesn't define. On the user's own storage it doesn't even
+  stop syncing until every sign-in it has there is cut (§10.4).
 - **Guarantee availability.** The server can refuse, deny or expire any join, and withhold the device list.
 
 ---
@@ -753,7 +759,7 @@ Sealing hides content, not the shape of the activity around it. A server that fo
 | Ciphertext and blob sizes | Roughly how large each record and blob is. Neither is padded |
 | When each write, delete and pull happens | How active the user is, and when. `seq` orders writes; `deletedAt` and request times date them |
 | Which records change together | Records pushed in one batch were probably edited together |
-| The circle's devices | When devices join and are revoked, how many there are, and which one makes each sync request (§4.4) |
+| The circle's devices | When devices join and are revoked, how many there are, and which one makes each sync request and each request to a circle route only a member calls (§4.4) |
 | Channel membership | Who is in which channel, when invites happen, and the size and timing of what members write (§5.4) |
 | The client's IP address and user agent | What the transport always shows |
 
@@ -868,7 +874,7 @@ The properties in this document hold **only if** these are true:
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
 | 12 | An app on the user's own storage tells the user how to **cut every sign-in a revoked device has** there: the storage's own apps on the device, its sessions on the storage's site, and the app's tokens | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
-| 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing (§4.4) |
+| 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
 
 ---
 
@@ -880,11 +886,12 @@ These are deliberately outside conseal:
 - **Authentication.** Use a sign-in of your own: passwords, WebAuthn, OAuth. Sync takes the host app's.
 - **Access control.** Decide who may call your API before data reaches conseal.
 - **Availability.** A server can refuse service at any point: denial of service, withheld records, refused joins.
-- **Revoked devices.** Revoking stops a device syncing (§4.4) but doesn't
-  take back the AEK it held, or the identity in the keyring. That needs AEK
-  rotation, and a new identity, which this version doesn't define. On the
-  user's own storage, revoking doesn't stop the device syncing either:
-  cutting every sign-in it has there does (§10.4).
+- **Revoked devices.** Revoking stops a device that follows the contract
+  syncing (§4.4) but doesn't take back the AEK it held, or the identity in
+  the keyring. That needs AEK rotation, and a new identity, which this
+  version doesn't define. On the user's own storage, revoking doesn't stop
+  the device syncing either: cutting every sign-in it has there does
+  (§10.4).
 - **Post-quantum cryptography.** None of the algorithms are yet mandated for browsers; conseal will revisit when
   `SubtleCrypto` adds them.
 - **Obfuscation.** conseal doesn't hide that data is encrypted.
