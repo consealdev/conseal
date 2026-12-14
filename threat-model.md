@@ -219,10 +219,13 @@ checks where the AEK came from as `CircleClient` does.
 
 The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
 
-- **What it holds.** Each device's wrapped AEK, the AEK commitment, device names and platforms, and while a join
-  waits, the new device's public key, then the AEK and a passphrase check sealed to that key. None of it opens without
-  what stays on the devices: a passphrase and a Secret Key, or the new device's private key.
-- **What it sees.** When devices join and are revoked, how many there are, and what their users call them.
+- **What it holds.** Each device's wrapped AEK and its name and platform sealed under the AEK, the AEK commitment, and
+  while a join waits, the new device's public key, then the AEK and a passphrase check sealed to that key. None of it
+  opens without what stays on the devices: a passphrase and a Secret Key, or the new device's private key.
+- **What it sees.** When devices join and are revoked, and how many there are. It doesn't see what their users call
+  them: a device seals its name and platform under the AEK, bound to its own id, and the join request carries neither,
+  so the approving device shows the code and when the request came in. Each request's user agent still tells it what
+  kind of device sent it (§11).
 - **A substituted commitment.** The commitment is written once. A server that changes it, or lies about it from the
   start, can make every join fail. It can't make a device take a key of its own that way: the codes cover the
   commitment, so a lie shows as codes that differ, and the passphrase check decides which key a new device takes.
@@ -232,7 +235,7 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
 - **A device added without the ceremony.** A save with no join request is how setup and recovery work, and the server
   can't tell it from someone with the user's sign-in adding a device. That device holds a wrapped AEK only its own
   passphrase and Secret Key open, so it gains no access, and the server tells the user, so a device they don't know is
-  noticed and revoked.
+  noticed and revoked. Without the AEK it can't seal a name either, so the device list shows it with none.
 - **Revoking.** The server deletes the revoked device's wrapped AEK, refuses it from then on, and tells the user when
   it tries again. The device keeps the AEK it held (§4.6).
 
@@ -603,9 +606,10 @@ between it and the files:
 - **Add a device to the list, or take one off it.** A device file it adds
   holds a wrapped AEK that only its own passphrase and Secret Key open,
   as in §4.4, but no server tells the user: the device only shows in the
-  list. A device file it deletes takes the device off the list, and the
-  device goes on working: it keeps its wrapped AEK in its own store
-  (§4.5), and its own Dropbox sign-in.
+  list, with no name unless whoever wrote it holds the AEK, as a revoked
+  device does. A device file it deletes takes the device off the list,
+  and the device goes on working: it keeps its wrapped AEK in its own
+  store (§4.5), and its own Dropbox sign-in.
 - **Change files outside the app.** A record file deleted in Dropbox,
   rather than through a tombstone, is passed over by the pull, and the
   devices that hold the record keep it. A file edited by hand fails to
@@ -702,9 +706,9 @@ doesn't define (§4.6).
 Dropbox learns what a server learns (§11), with the names in plain sight:
 collection ids are folder names and record ids are file names. Each
 file's size is that of its record or blob, the time Dropbox records for
-each change dates the write, and a device file holds the device's name,
-platform and the time it joined beside its wrapped AEK. Dropbox also
-knows the account the folder belongs to.
+each change dates the write, and a device file holds the time the
+device joined beside its wrapped AEK and its sealed name and platform.
+Dropbox also knows the account the folder belongs to.
 
 ---
 
@@ -720,13 +724,13 @@ Sealing hides content, not the shape of the activity around it. A server that fo
 | Ciphertext and blob sizes | Roughly how large each record and blob is. Nothing is padded |
 | When each write, delete and pull happens | How active the user is, and when. `seq` orders writes; `deletedAt` and request times date them |
 | Which records change together | Records pushed in one batch were probably edited together |
-| The circle's devices | When devices join and are revoked, how many there are, and what their users call them (§4.4) |
+| The circle's devices | When devices join and are revoked, and how many there are (§4.4) |
 | Channel membership | Who is in which channel, when invites happen, and the size and timing of what members write (§5.4) |
 | The client's IP address and user agent | What the transport always shows |
 
-It doesn't see the plaintext, field names, collection names, the AEK or any DEK, or the merge's clocks. No vector clock
-travels in the clear, where it would count the user's devices and their edits: the clocks a merge needs travel inside
-the ciphertext.
+It doesn't see the plaintext, field names, collection names, device names, the AEK or any DEK, or the merge's clocks.
+No vector clock travels in the clear, where it would count the user's devices and their edits: the clocks a merge needs
+travel inside the ciphertext.
 
 An app's privacy copy should state this list plainly rather than claim the server learns nothing.
 
