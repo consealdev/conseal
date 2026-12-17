@@ -2,9 +2,9 @@
 
 > **Version:** December 2026
 > **Scope:** `@consealdev/conseal` with its `/sync`, `/ui` and
-> `/cloud/dropbox` entry points, the wire contract in [`spec/`](spec),
-> backends that serve it, such as `ConsealDev.Conseal`, and the user's
-> own Dropbox
+> `/cloud/dropbox` and `/cloud/onedrive` entry points, the wire contract
+> in [`spec/`](spec), backends that serve it, such as `ConsealDev.Conseal`,
+> and the user's own Dropbox or personal OneDrive
 > **Audience:** integrators, security reviewers and auditors
 
 What conseal protects, against whom, and what it relies on. Each section says what conseal enforces, what that
@@ -27,9 +27,10 @@ It has four layers, one per entry point of `@consealdev/conseal`:
   `SyncEngine`, which moves the user's records between their devices as the contract in [`spec/`](spec) defines.
 - **The ceremony screens** (`@consealdev/conseal/ui`): Lit components over `CircleClient`, with no crypto or HTTP of
   their own.
-- **The user's own storage** (`@consealdev/conseal/cloud/dropbox`):
-  transports that sync the records and run the circle on the user's
-  Dropbox, with no server (§10).
+- **The user's own storage** (`@consealdev/conseal/cloud/dropbox` and
+  `@consealdev/conseal/cloud/onedrive`): transports that sync the records
+  and run the circle on the user's Dropbox or personal OneDrive, with no
+  server (§10).
 
 ### Key assets
 
@@ -49,7 +50,7 @@ It has four layers, one per entry point of `@consealdev/conseal`:
 | **Channel AEK** | An AES-256-GCM key shared by a channel's members, across users | Members' devices, as a non-extractable `CryptoKey` |
 | **Wrapped channel AEK** | The channel AEK under one member's circle AEK (AES-GCM, bound to the channel id) | The server, one per member |
 | **Sealed backup** | An export of the user's records, under a passcode | Wherever the user keeps it |
-| **Dropbox tokens** | The app's access and refresh tokens to the user's Dropbox, which reach the app's folder there | Where the app keeps them (§10.5) |
+| **Storage tokens** | The app's access and refresh tokens to the user's Dropbox or OneDrive, which reach the app's folder there | Where the app keeps them (§10.5) |
 
 ---
 
@@ -492,7 +493,7 @@ being able to open it.
   and pushes it under the contract's fixed id with no base version. Two devices that create one at once push the same
   record, so one push conflicts, and that device takes the other's keyring in place of its own.
 - **Written back when the server loses it.** Every sync pulls the keyring from the start, so a device that holds it
-  sees when the server no longer does, as when its file was deleted from the user's Dropbox, and pushes its copy again
+  sees when the server no longer does, as when its file was deleted from the user's Dropbox or OneDrive, and pushes its copy again
   with no base version in that same sync. When a device that didn't hold it made a new one first, as one that joins or
   recovers before any device that holds it syncs, this device takes that one instead, as at creation: its pull brings
   it, or its push conflicts with it.
@@ -504,7 +505,7 @@ being able to open it.
   does. `identity` throws `KeyringError`, and the server's record stays: if the fault is this device's, such as a wrong
   key, the identity every other device holds isn't overwritten. A keyring the server sealed itself is refused the same
   way, so a server can't make a client take an identity of its own. Once the server's keyring is gone, as when its file
-  was deleted from the user's Dropbox, this device's goes up again with no base version, as at creation.
+  was deleted from the user's Dropbox or OneDrive, this device's goes up again with no base version, as at creation.
 - **Out of the app's reach.** No registry collection's name or id may start with `_`, which marks the engine's own,
   so `get`, `save`, `remove` and `importAll` never reach the keyring, and a crafted export can't plant an identity.
   Sync events and the report's counts leave it out, so its private keys never reach a listener.
@@ -626,20 +627,22 @@ user controls their data, not only holds the keys to it: if the app goes away, t
 
 ## 10. The user's own storage
 
-`@consealdev/conseal/cloud/dropbox` syncs the records and runs the circle
-on the user's own Dropbox, with no server of the app's. Its two
-transports keep everything as files in the app's folder there: a record
-file holds the same three envelope fields a server stores, a blob file
-the same sealed bytes, and a device file the same wrapped AEK. Sealing
-is unchanged (§3, §6.1, §8). Dropbox stands where the server stands in
-this model, and so does anyone who can sign in to the user's Dropbox
-account. This section says what changes.
+`@consealdev/conseal/cloud/dropbox` and `@consealdev/conseal/cloud/onedrive`
+sync the records and run the circle on the user's own Dropbox or personal
+OneDrive, with no server of the app's. Each has two transports that keep
+everything as files in the app's folder there: a record file holds the
+same three envelope fields a server stores, a blob file the same sealed
+bytes, and a device file the same wrapped AEK. Sealing is unchanged (§3,
+§6.1, §8). The storage stands where the server stands in this model, and
+so does anyone who can sign in to the user's account there. This section
+says what changes, and where the two providers differ.
 
 ### 10.1 What the storage login alone can't do
 
-Whoever has the Dropbox login, Dropbox included, reads every file in the
-app's folder: the ciphertext, wrapped keys and commitment a server holds
-(§3.1), and gains as little from them. It can't:
+Whoever has the Dropbox or Microsoft login, the provider included, reads
+every file in the app's folder: the ciphertext, wrapped keys and
+commitment a server holds (§3.1), and gains as little from them. It
+can't:
 
 - **Open anything.** Records and blobs need the AEK, and each wrapped AEK
   needs its device's passphrase and Secret Key (§3.2).
@@ -659,8 +662,12 @@ between it and the files:
 
 - **Roll back, withhold, fork and destroy** (§6.3). Dropbox keeps earlier
   versions of each file, so restoring an old record takes a few clicks.
-  The old record opens, since it is genuine: only a merge policy that
-  compares versions inside the plaintext keeps the newer value (§6.7).
+  OneDrive's transport deletes a record's older file when the next is
+  written, and OneDrive's recycle bin keeps it for 30 days: from there
+  the old file can be copied back under a higher version number, which
+  the next pull reads as the newest. The old record opens, since it is
+  genuine: only a merge policy that compares versions inside the
+  plaintext keeps the newer value (§6.7).
 - **Break the circle's rules** (§10.3). Each break makes joins fail or
   the device list wrong, and hands out no key while the codes are
   compared.
@@ -670,48 +677,70 @@ between it and the files:
   list, with no name unless whoever wrote it holds the AEK, as a revoked
   device does. A device file it deletes takes the device off the list,
   and the device goes on working: it keeps its wrapped AEK in its own
-  store (§4.5), and its own Dropbox sign-in.
-- **Change files outside the app.** A record file deleted in Dropbox,
-  rather than through a tombstone, is passed over by the pull, and the
-  devices that hold the record keep it. The keyring's is written back
-  at the next sync of a device that holds it; when a device that
+  store (§4.5), and its own sign-in to the storage.
+- **Change files outside the app.** A record file deleted in the
+  storage, rather than through a tombstone, is passed over by the pull,
+  and the devices that hold the record keep it. The keyring's is written
+  back at the next sync of a device that holds it; when a device that
   doesn't syncs first, it makes a new one, which every device takes
   (§7.1). A file edited by hand fails to open: the engine reports it as
-  unreadable and goes on.
+  unreadable and goes on. On OneDrive, a file added to a record's folder
+  under a higher version number than the record's is read as its newest
+  version, and the devices' writes to that record are refused as a
+  conflict with it until it is deleted.
 
 ### 10.3 What the devices keep instead of a server
 
 A server keeps the circle's rules even against someone who has the
-user's sign-in (§4.4). On Dropbox nothing sits between the devices and
-the files, so each device keeps them through the transport:
+user's sign-in (§4.4). On the user's own storage nothing sits between
+the devices and the files, so each device keeps them through the
+transport:
 
 - **The commitment is written once.** Setup writes
   `circle/commitment.json` only when no such file exists, and a second
   setup gets `circle_exists`.
-- **A join expires five minutes after Dropbox received it.** A request's
-  receipt time is the time Dropbox recorded for its file, which the
-  joining device doesn't set, and `authorizeJoin` refuses the request
-  once the approving device's clock is five minutes past it (§4.1). A
-  device that lists the joins deletes request files more than ten
-  minutes old.
-- **A join is answered once.** An answer replaces the request only in the
-  version the device read, so a second answer, or one to a request
-  changed in between, is refused with `join_not_pending`.
+- **A join expires five minutes after the storage received it.** A
+  request's receipt time is the time Dropbox or OneDrive recorded for
+  its file, which the joining device doesn't set, and `authorizeJoin`
+  refuses the request once the approving device's clock is five minutes
+  past it (§4.1). A device that lists the joins deletes request files
+  more than ten minutes old.
+- **A join is answered once.** On Dropbox, an answer replaces the request
+  only in the version the device read. On OneDrive, an answer is a file
+  of its own, created only when none exists. Either way a second answer,
+  or one to a request changed in between, is refused with
+  `join_not_pending`.
 - **The last device stays.** Revoking refuses the circle's last device
   with `last_device`.
 
-These rules hold among the user's own devices. Anyone with the Dropbox
+These rules hold among the user's own devices. Anyone with the storage
 login, a revoked device included, can write the files directly and break
 them: joins then fail, a join stays open longer, or the device list is
 wrong. Breaking them hands out no AEK, since neither the codes nor the
 passphrase check depends on them (§4.2, §4.5).
 
+**OneDrive's records are never written over.** OneDrive's check on a
+file's version, `If-Match`, isn't all-or-nothing: on a personal OneDrive,
+two writes that name the same version and start a moment apart can both
+succeed, and the device that lost can't tell. A record that is replaced
+could then lose an update unseen, and the engine would skip the lost
+value, since a device that holds a record's version doesn't pull it
+again. So the OneDrive transport writes a record as a new file for each
+version, `<recordId>.<n>.json`, which OneDrive creates only when no such
+file exists: a refusal is the conflict the engine merges. A version is
+deleted when the next is written, so a device that built on an old
+version writes to a number that is free again. After each write the
+transport lists the record's folder: a newer version means the write is
+stale, so it deletes its own file and answers with the conflict. The
+circle's files are written the same way, except a device's own file,
+which only that device replaces.
+
 ### 10.4 A revoked device
 
 Revoking deletes the device's file in `circle/devices/`. With no server,
-nothing refuses the device after that: it keeps every sign-in it has on
-Dropbox, and reads and writes the app's folder as before. Until they are
-all cut, a revoked device:
+nothing refuses the device after that: it keeps every sign-in it has to
+the storage, and reads and writes the app's folder as before. Until they
+are all cut, a revoked device:
 
 - pulls every new record and blob, and opens them once it is unlocked,
   with the AEK it holds
@@ -726,10 +755,10 @@ sit in plaintext in the app's store. Then the risk is someone who knows
 the passphrase, or a device taken while unlocked. Otherwise the AEK sits
 in the device's store, and whoever holds the device opens what it pulls.
 
-What cuts it off is every Dropbox sign-in the device has. On the device
-itself, `revokeDropboxToken` ends the app's token. From elsewhere, a
-password change alone doesn't end the app's tokens. In Dropbox's
-settings, the user:
+**On Dropbox**, what cuts it off is every Dropbox sign-in the device has.
+On the device itself, `revokeDropboxToken` ends the app's token. From
+elsewhere, a password change alone doesn't end the app's tokens. In
+Dropbox's settings, the user:
 
 1. changes the password first, if whoever holds the device may know it,
    so they can't sign in again while the steps below run
@@ -745,6 +774,21 @@ settings, the user:
 4. disconnects the app under the connected apps, which ends all of its
    tokens, on every device
 
+**On OneDrive**, Microsoft ends a browser app's refresh token 24 hours
+after the sign-in, whatever the user does, so a device that doesn't sign
+the app in again loses it within a day. Until then, and for the hour its
+access token lasts, it works. A browser that still holds the user's
+Microsoft session signs the app in again with one confirmation page and
+no password, and the package has no call that ends a token from the
+device. In the Microsoft account's settings, the user:
+
+1. changes the password first, if whoever holds the device may know it,
+   so they can't sign in again while the steps below run
+2. signs out everywhere, which ends the account's sessions in browsers
+   and apps. Microsoft says it takes up to 24 hours
+3. removes the app under the account's app permissions, which ends all
+   of its tokens, on every device
+
 Then the app is signed in again on the devices kept.
 
 The revoked device still holds the AEK and what it pulled before. Making
@@ -753,28 +797,45 @@ doesn't define (§4.6).
 
 ### 10.5 The sign-in
 
-- **PKCE, with no secret.** `startDropboxSignIn` makes a fresh 48-byte
-  verifier and a random `state`, which wait in `sessionStorage` for the
-  return and are used once. `finishDropboxSignIn` refuses a return whose
-  `state` doesn't match, with `state_mismatch`. The app holds no client
-  secret.
-- **The tokens are the app's to guard.** `dropboxTokenSource` keeps them
-  through the app's own `load` and `save`. The refresh token gives lasting
-  access to the app's folder: anyone who reads it where the app keeps it
-  can do what the Dropbox login can (§10.2), and can't open anything
-  (§10.1).
-- **The token goes only to Dropbox.** The transports send it to Dropbox's
-  API alone. Blobs go through that API too, so there are no presigned
-  URLs (§8.2).
+- **PKCE, with no secret.** `startDropboxSignIn` and
+  `startOneDriveSignIn` make a fresh 48-byte verifier and a random
+  `state`, which wait in `sessionStorage` for the return and are used
+  once. `finishDropboxSignIn` and `finishOneDriveSignIn` refuse a return
+  whose `state` doesn't match, with `state_mismatch`. The app holds no
+  client secret.
+- **The app sees its own folder.** The Dropbox app has the App folder
+  access, and the OneDrive sign-in asks for `Files.ReadWrite.AppFolder`:
+  neither reaches the rest of the user's files. The OneDrive sign-in goes
+  to Microsoft's address for personal accounts, so a work or school
+  account is refused at the start.
+- **The tokens are the app's to guard.** `dropboxTokenSource` and
+  `onedriveTokenSource` keep them through the app's own `load` and `save`.
+  The refresh token gives lasting access to the app's folder: anyone who
+  reads it where the app keeps it can do what the login can (§10.2), and
+  can't open anything (§10.1). Dropbox's lasts until the user
+  disconnects the app. Microsoft's lasts 24 hours from the sign-in, so
+  a copy of it stops working within a day, and the app signs in again
+  once a day, with the account's name as the hint.
+- **The token goes only to the storage.** The Dropbox transports send it
+  to Dropbox's API alone. Blobs go through that API too, so there are no
+  presigned URLs (§8.2). The OneDrive transports send it to Microsoft's
+  Graph and sign-in hosts alone. Graph answers a download with a redirect
+  to Microsoft's own content host, which the browser doesn't carry the
+  token over, and a link from a change list or a listing is checked to
+  be on Graph's host before the token goes to it, so a cursor that the
+  app kept and someone changed can't send it elsewhere.
 
-### 10.6 What Dropbox learns
+### 10.6 What the storage learns
 
-Dropbox learns what a server learns (§11), with the names in plain sight:
-collection ids are folder names and record ids are file names. Each
-file's size is that of its record or blob, the time Dropbox records for
-each change dates the write, and a device file holds the time the
-device joined beside its wrapped AEK and its sealed name and platform.
-Dropbox also knows the account the folder belongs to.
+Dropbox and Microsoft learn what a server learns (§11), with the names in
+plain sight: collection ids are folder names and record ids are file
+names. On OneDrive a record's file name also holds its version number, so
+how often each record was saved shows too. Each file's size is that of
+its record or blob, the time the storage records for each change dates
+the write, and a device file holds the time the device joined beside its
+wrapped AEK and its sealed name and platform. The storage also knows the
+account the folder belongs to, and on OneDrive the name of the app, which
+is the folder's name.
 
 ---
 
