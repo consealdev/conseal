@@ -697,12 +697,12 @@ between it and the files:
   engine reports it unreadable and stops the record's writes
   (`unreadable_conflict`) until the file is deleted. A tombstone is plain
   text, so a file that reads `{"deletedAt": …}` is taken as a delete,
-  with no report: the devices that hold no unsent change drop the
-  record. When it is a sealed record, such as a genuine old record put
-  back, the devices merge it with their own. A merge that differs from
-  the old record is written above it, which deletes it. A merge that
-  equals it is taken as settled and nothing is written, so the old file
-  stays until the record's next write.
+  with no report: with the built-in merge policy, the devices that hold
+  no unsent change drop the record. When it is a sealed record, such as
+  a genuine old record put back, the devices merge it with their own. A
+  merge that differs from the old record is written above it, which
+  deletes it. A merge that equals it is taken as settled and nothing is
+  written, so the old file stays until the record's next write.
 
 ### 10.3 What the devices keep instead of a server
 
@@ -992,7 +992,7 @@ The properties in this document hold **only if** these are true:
 | 9 | The app shows the **verification code** and approves a join only once the user confirms it matches | A server can swap the joining device's key and receive the AEK (§4.5) |
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
-| 12 | An app on the user's own storage tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and the storage's own apps on the device (on OneDrive, the steps may not reach that app, §10.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
+| 12 | An app on the user's own storage tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and, where the storage gives a way, its own apps on the device (OneDrive's steps may not reach that app, §10.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 | 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
 
 ---
