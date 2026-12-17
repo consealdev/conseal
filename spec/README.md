@@ -42,19 +42,22 @@ method.
 
 | Route | Does |
 |-------|------|
-| `GET`, `POST /{prefix}` | Read the account's AEK commitment, or create the circle with its first device |
+| `GET`, `POST /{prefix}` | Read the account's AEK commitment and generation, or create the circle with its first device |
 | `GET /{prefix}/devices` | List the circle's devices |
 | `DELETE /{prefix}/devices/{deviceId}` | Revoke a device |
 | `GET`, `PUT /{prefix}/devices/{deviceId}/wrapped-aek` | Read or save a device's wrapped AEK |
 | `GET`, `POST /{prefix}/joins` | List the join requests waiting for approval, or post one |
 | `GET /{prefix}/joins/{challengeId}` | Where a join request stands |
 | `POST /{prefix}/joins/{challengeId}/authorize`, `/deny` | Approve or refuse a join request |
+| `POST /{prefix}/rotation` | Replace the circle's AEK, for a device that proves it holds the current one |
+| `GET /{prefix}/history` | Read the AEKs the circle held before, sealed under the current one |
 
-Its `info.description` holds the ceremony and the rules the server enforces: the commitment written once, join
-requests short-lived and used once by the server's clock, revoked devices kept out, and the last device kept in.
+Its `info.description` holds the ceremony and the rules the server enforces: the commitment changed only by a
+rotation, and a rotation only by a device that proves it holds the AEK, join requests short-lived and used once by the
+server's clock, revoked devices kept out, and the last device kept in.
 
 The routes only a member calls, to list the devices, revoke one, list
-the join requests and decide one, name the calling device in
+the join requests, decide one, rotate the key and read its history, name the calling device in
 `Conseal-Device-Id`, as the sync routes do.
 
 conseal's [threat model](../threat-model.md) says what a server that follows the contract still learns, and what one

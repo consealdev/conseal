@@ -69,7 +69,11 @@ info:
     - **The records** are one for each generation of the circle's AEK (`circle.yaml`, *Rotating
       the key*), each sealed as above under the AEK of its generation. Generation 0's has the fixed
       id `00000000-0000-4000-8000-000000000000`, and generation n's the same id with n in
-      lowercase hex in the last group, padded to 12 digits. A record's plaintext is
+      lowercase hex in the last group, padded to 12 digits. A record opens under the AEK of its
+      own generation only, never under an earlier one: a device that was revoked holds the earlier
+      AEKs, and may write at the id of the generation after them. A client that finds the record
+      at the current generation's id doesn't open stops, as for any keyring that doesn't open,
+      and doesn't make an identity over it. A record's plaintext is
       `{"schemaVersion": 1, "ecdh": <JWK>, "ecdsa": <JWK>}`, each JWK a P-256 private key with
       `kty`, `crv`, `x`, `y` and `d`.
     - **Each is written once.** A client that pulls the collection and finds no record for the
