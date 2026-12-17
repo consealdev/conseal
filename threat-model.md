@@ -693,10 +693,16 @@ between it and the files:
   (§7.1). A file edited by hand fails to open: the engine reports it as
   unreadable and goes on. On OneDrive, a file added to a record's folder
   under a higher version number than the record's is read as its newest
-  version. When it isn't a sealed record, the engine reports it
-  unreadable and stops the record's writes (`unreadable_conflict`) until
-  the file is deleted. When it is one, such as a genuine old record put
-  back, the devices merge it and write above it, which deletes it.
+  version. When it is neither a sealed record nor a tombstone, the
+  engine reports it unreadable and stops the record's writes
+  (`unreadable_conflict`) until the file is deleted. A tombstone is plain
+  text, so a file that reads `{"deletedAt": …}` is taken as a delete,
+  with no report: with the built-in merge policy, the devices that hold
+  no unsent change drop the record. When it is a sealed record, such as
+  a genuine old record put back, the devices merge it with their own. A
+  merge that differs from the old record is written above it, which
+  deletes it. A merge that equals it is taken as settled and nothing is
+  written, so the old file stays until the record's next write.
 
 ### 10.3 What the devices keep instead of a server
 
@@ -797,10 +803,14 @@ device. In the Microsoft account's settings, the user:
 
 1. changes the password first, if whoever holds the device may know it,
    so they can't sign in again while the steps below run
-2. signs out everywhere, which ends the account's sessions in browsers
-   and apps, OneDrive's own app on a computer included: it reaches the
-   whole OneDrive with the account's own sign-in, and holds no token of
-   the app's. Microsoft says it takes up to 24 hours
+2. signs out everywhere, which Microsoft says ends the account's
+   sessions in "browsers, apps, and anywhere else" the account is used
+   to sign in, within 24 hours. Microsoft doesn't name OneDrive's own
+   app there. That app reaches the whole OneDrive, the app's folder
+   included, with the account's own sign-in and no token of the app's,
+   so on a lost computer it may stay signed in until it is unlinked
+   there. No way to unlink it from elsewhere was found in Microsoft's
+   pages, and none was tested
 3. removes the app under the account's app permissions, which takes back
    what the user gave it, on every device. An access token the device
    already holds works until it expires
@@ -982,7 +992,7 @@ The properties in this document hold **only if** these are true:
 | 9 | The app shows the **verification code** and approves a join only once the user confirms it matches | A server can swap the joining device's key and receive the AEK (§4.5) |
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
-| 12 | An app on the user's own storage tells the user how to **cut every sign-in a revoked device has** there: the storage's own apps on the device, its sessions on the storage's site, and the app's tokens | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
+| 12 | An app on the user's own storage tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and, where the storage gives a way, its own apps on the device (OneDrive's steps may not reach that app, §10.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 | 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
 
 ---
