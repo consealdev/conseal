@@ -693,10 +693,16 @@ between it and the files:
   (§7.1). A file edited by hand fails to open: the engine reports it as
   unreadable and goes on. On OneDrive, a file added to a record's folder
   under a higher version number than the record's is read as its newest
-  version. When it isn't a sealed record, the engine reports it
-  unreadable and stops the record's writes (`unreadable_conflict`) until
-  the file is deleted. When it is one, such as a genuine old record put
-  back, the devices merge it and write above it, which deletes it.
+  version. When it is neither a sealed record nor a tombstone, the
+  engine reports it unreadable and stops the record's writes
+  (`unreadable_conflict`) until the file is deleted. A tombstone is plain
+  text, so a file that reads `{"deletedAt": …}` is taken as a delete,
+  with no report: the devices drop the record. When it is a sealed
+  record, such as a genuine old record put back, the devices merge it
+  with their own. A merge that differs from the old record is written
+  above it, which deletes it. A merge that equals it is taken as settled
+  and nothing is written, so the old file stays until the record's next
+  write.
 
 ### 10.3 What the devices keep instead of a server
 
@@ -797,10 +803,13 @@ device. In the Microsoft account's settings, the user:
 
 1. changes the password first, if whoever holds the device may know it,
    so they can't sign in again while the steps below run
-2. signs out everywhere, which ends the account's sessions in browsers
-   and apps, OneDrive's own app on a computer included: it reaches the
-   whole OneDrive with the account's own sign-in, and holds no token of
-   the app's. Microsoft says it takes up to 24 hours
+2. signs out everywhere, which Microsoft says ends the account's
+   sessions in "browsers, apps, and anywhere else" the account is used
+   to sign in, within 24 hours. Microsoft doesn't name OneDrive's own
+   app there, so on a lost computer it may stay signed in, and only
+   unlinking it on that computer ends it. It reaches the whole
+   OneDrive, the app's folder included, with the account's own sign-in
+   and no token of the app's
 3. removes the app under the account's app permissions, which takes back
    what the user gave it, on every device. An access token the device
    already holds works until it expires
