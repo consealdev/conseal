@@ -321,8 +321,8 @@ history. The server replaces them together, and revokes every other device; on t
 writes them in the order of §10.3. Each of those joins again as a new device with an id of its own, and reads the
 history once it holds the new AEK. A device learns a rotation replaced the key by reading the circle's commitment and
 comparing it with the one it holds: only a rotation changes it. A server also refuses the revoked device's calls as
-revoked; on the user's own storage nothing refuses it: its device file is gone, and the calls that need the file fail
-(§10.3).
+revoked; on the user's own storage nothing refuses its sync, its listing or its join, but its device file is gone, so
+rotating the key and reading the history fail (§10.3).
 
 What it enforces:
 

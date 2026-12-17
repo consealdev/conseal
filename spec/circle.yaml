@@ -21,8 +21,8 @@ info:
     signed-in user and acts on that user's own circle. No path or body names a user.
 
     **The routes only a member calls name the device.** Listing the devices, revoking one, listing
-    the join requests and deciding one need the calling device's id in the `Conseal-Device-Id`
-    header, as the sync routes do. The server refuses a request without it (`400 invalid_request`),
+    the join requests, deciding one, rotating the key and reading the history need the calling
+    device's id in the `Conseal-Device-Id` header, as the sync routes do. The server refuses a request without it (`400 invalid_request`),
     from a device the circle doesn't have (`403 unknown_device`), or from one it revoked
     (`403 device_revoked`). The other routes don't take it: a device calls them before it is a
     member, or they name it in their path or body. The header is the device's own word: it keeps
@@ -92,9 +92,9 @@ info:
       member (`403 unknown_device` or `device_revoked`), the generation (`409 stale_rotation`),
       then the proof. The verifier is never given back by any route.
     - **A rotation is one step.** The commitment, the generation, the rotation verifier, the
-      history, the caller's wrapped AEK and name change together, every other device is revoked, and the join requests waiting
-      are deleted, since their codes cover the old commitment. A rotation that fails changes
-      nothing.
+      history, the caller's wrapped AEK and name change together, every other device is revoked,
+      and the join requests waiting are deleted, since their codes cover the old commitment. A
+      rotation that fails changes nothing.
     - **A join request is short-lived and used once.** It expires five minutes after the server
       receives it, by the server's clock, never the request's own `createdAt`. Authorizing it
       starts a fresh five minutes for the new device to finish. It can be authorized or denied
