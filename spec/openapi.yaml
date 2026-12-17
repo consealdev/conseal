@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Conseal Sync Contract
-  version: 0.2.0
+  version: 0.3.0
   license:
     name: MIT
     identifier: MIT
@@ -66,15 +66,18 @@ info:
 
     - **The server** accepts `_keyring` without being configured with it, and lists it in
       `getConfig`. It stores the record like any other, and no app may configure the id itself.
-    - **The record** is the collection's only one, with the fixed id
-      `00000000-0000-4000-8000-000000000000`, sealed as above. Its plaintext is
+    - **The records** are one for each generation of the circle's AEK (`circle.yaml`, *Rotating
+      the key*), each sealed as above under the AEK of its generation. Generation 0's has the fixed
+      id `00000000-0000-4000-8000-000000000000`, and generation n's the same id with n in
+      lowercase hex in the last group, padded to 12 digits. A record's plaintext is
       `{"schemaVersion": 1, "ecdh": <JWK>, "ecdsa": <JWK>}`, each JWK a P-256 private key with
       `kty`, `crv`, `x`, `y` and `d`.
-    - **It is written once.** A client that pulls the collection and finds no record creates one
-      and pushes it with a `baseVersion` of null. When another client got there first, the push
-      answers `409`, and the client takes `current` in place of the pairs it made. A client uses
-      no pair it made before its push succeeds, so two clients that create the record at once end
-      up with one identity. No client changes or deletes the record after that.
+    - **Each is written once.** A client that pulls the collection and finds no record for the
+      circle's current generation creates one and pushes it with a `baseVersion` of null. When
+      another client got there first, the push answers `409`, and the client takes `current` in
+      place of the pairs it made. A client uses no pair it made before its push succeeds, so two
+      clients that create the record at once end up with one identity. No client changes or
+      deletes a record after that, and the records of earlier generations stay.
     - **It is written back when lost.** On storage the user controls, such as their own Dropbox,
       the record can be deleted outside any client. A client pulls the collection from the start
       on every sync, and when it finds no record while it holds the keyring, it pushes its copy
@@ -461,8 +464,8 @@ components:
     RecordId:
       type: string
       description: |
-        A random (version 4) UUID in lowercase, minted by the client. The keyring's record has the
-        fixed id `00000000-0000-4000-8000-000000000000`
+        A random (version 4) UUID in lowercase, minted by the client. The keyring's records have the
+        fixed id `00000000-0000-4000-8000-000000000000`, or the id a later generation gives it
       format: uuid
       pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
       examples:
