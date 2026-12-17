@@ -492,20 +492,27 @@ being able to open it.
 - **One identity, made once.** A sync creates the keyring only when it finds none on the server and none on the device,
   and pushes it under the contract's fixed id with no base version. Two devices that create one at once push the same
   record, so one push conflicts, and that device takes the other's keyring in place of its own.
-- **Written back when the server loses it.** Every sync pulls the keyring from the start, so a device that holds it
-  sees when the server no longer does, as when its file was deleted from the user's Dropbox or OneDrive, and pushes its copy again
-  with no base version in that same sync. When a device that didn't hold it made a new one first, as one that joins or
-  recovers before any device that holds it syncs, this device takes that one instead, as at creation: its pull brings
-  it, or its push conflicts with it.
+- **Written back when the server loses it.** Every sync pulls the keyring
+  from the start, so a device that holds it sees when the server no longer
+  does, as when its file was deleted from the user's Dropbox or OneDrive,
+  and pushes its copy again with no base version in that same sync. When a
+  device that didn't hold it made a new one first, as one that joins or
+  recovers before any device that holds it syncs, this device takes that one
+  instead, as at creation: its pull brings it, or its push conflicts with
+  it.
 - **Nothing handed out early.** `identity` returns key pairs only once the server has taken them. A keyring this
   device made and hasn't pushed yet could still lose to another device's, and a message sealed to it would then open
   nowhere.
-- **A keyring that doesn't open isn't replaced.** When the server's keyring doesn't open under the AEK, this device's
-  own goes up with no base version, conflicts, and stops retrying (`unreadable_conflict`), as any unreadable conflict
-  does. `identity` throws `KeyringError`, and the server's record stays: if the fault is this device's, such as a wrong
-  key, the identity every other device holds isn't overwritten. A keyring the server sealed itself is refused the same
-  way, so a server can't make a client take an identity of its own. Once the server's keyring is gone, as when its file
-  was deleted from the user's Dropbox or OneDrive, this device's goes up again with no base version, as at creation.
+- **A keyring that doesn't open isn't replaced.** When the server's keyring
+  doesn't open under the AEK, this device's own goes up with no base
+  version, conflicts, and stops retrying (`unreadable_conflict`), as any
+  unreadable conflict does. `identity` throws `KeyringError`, and the
+  server's record stays: if the fault is this device's, such as a wrong key,
+  the identity every other device holds isn't overwritten. A keyring the
+  server sealed itself is refused the same way, so a server can't make a
+  client take an identity of its own. Once the server's keyring is gone, as
+  when its file was deleted from the user's Dropbox or OneDrive, this
+  device's goes up again with no base version, as at creation.
 - **Out of the app's reach.** No registry collection's name or id may start with `_`, which marks the engine's own,
   so `get`, `save`, `remove` and `importAll` never reach the keyring, and a crafted export can't plant an identity.
   Sync events and the report's counts leave it out, so its private keys never reach a listener.
@@ -686,8 +693,10 @@ between it and the files:
   (§7.1). A file edited by hand fails to open: the engine reports it as
   unreadable and goes on. On OneDrive, a file added to a record's folder
   under a higher version number than the record's is read as its newest
-  version, and the devices' writes to that record are refused as a
-  conflict with it until it is deleted.
+  version. When it isn't a sealed record, the engine reports it
+  unreadable and stops the record's writes (`unreadable_conflict`) until
+  the file is deleted. When it is one, such as a genuine old record put
+  back, the devices merge it and write above it, which deletes it.
 
 ### 10.3 What the devices keep instead of a server
 
@@ -705,11 +714,15 @@ transport:
   refuses the request once the approving device's clock is five minutes
   past it (§4.1). A device that lists the joins deletes request files
   more than ten minutes old.
-- **A join is answered once.** On Dropbox, an answer replaces the request
-  only in the version the device read. On OneDrive, an answer is a file
-  of its own, created only when none exists. Either way a second answer,
-  or one to a request changed in between, is refused with
-  `join_not_pending`.
+- **A join is answered once.** A second answer is refused with
+  `join_not_pending`. On Dropbox, an answer replaces the request only in
+  the version the device read, so an answer to a request changed in
+  between is refused too. On OneDrive, an answer is a file of its own,
+  created only when none exists, and it isn't tied to the version of the
+  request: one rewritten after the device read it is answered anyway.
+  Nothing hangs on that, since the AEK in an answer is sealed to the key
+  the approving device read and showed the codes for (§4.1), so a request
+  rewritten later redirects nothing.
 - **The last device stays.** Revoking refuses the circle's last device
   with `last_device`.
 
@@ -785,9 +798,12 @@ device. In the Microsoft account's settings, the user:
 1. changes the password first, if whoever holds the device may know it,
    so they can't sign in again while the steps below run
 2. signs out everywhere, which ends the account's sessions in browsers
-   and apps. Microsoft says it takes up to 24 hours
-3. removes the app under the account's app permissions, which ends all
-   of its tokens, on every device
+   and apps, OneDrive's own app on a computer included: it reaches the
+   whole OneDrive with the account's own sign-in, and holds no token of
+   the app's. Microsoft says it takes up to 24 hours
+3. removes the app under the account's app permissions, which takes back
+   what the user gave it, on every device. An access token the device
+   already holds works until it expires
 
 Then the app is signed in again on the devices kept.
 
