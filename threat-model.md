@@ -697,12 +697,12 @@ between it and the files:
   engine reports it unreadable and stops the record's writes
   (`unreadable_conflict`) until the file is deleted. A tombstone is plain
   text, so a file that reads `{"deletedAt": …}` is taken as a delete,
-  with no report: the devices drop the record. When it is a sealed
-  record, such as a genuine old record put back, the devices merge it
-  with their own. A merge that differs from the old record is written
-  above it, which deletes it. A merge that equals it is taken as settled
-  and nothing is written, so the old file stays until the record's next
-  write.
+  with no report: the devices that hold no unsent change drop the
+  record. When it is a sealed record, such as a genuine old record put
+  back, the devices merge it with their own. A merge that differs from
+  the old record is written above it, which deletes it. A merge that
+  equals it is taken as settled and nothing is written, so the old file
+  stays until the record's next write.
 
 ### 10.3 What the devices keep instead of a server
 
@@ -806,8 +806,9 @@ device. In the Microsoft account's settings, the user:
 2. signs out everywhere, which Microsoft says ends the account's
    sessions in "browsers, apps, and anywhere else" the account is used
    to sign in, within 24 hours. Microsoft doesn't name OneDrive's own
-   app there, so on a lost computer it may stay signed in, and only
-   unlinking it on that computer ends it. It reaches the whole
+   app there, so on a lost computer it may stay signed in until it is
+   unlinked there, which a user who no longer holds the computer can't
+   do. That is not from Microsoft's pages. It reaches the whole
    OneDrive, the app's folder included, with the account's own sign-in
    and no token of the app's
 3. removes the app under the account's app permissions, which takes back
