@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Conseal Sync Circle Contract
-  version: 0.2.0
+  version: 0.3.0
   license:
     name: MIT
     identifier: MIT
@@ -21,8 +21,8 @@ info:
     signed-in user and acts on that user's own circle. No path or body names a user.
 
     **The routes only a member calls name the device.** Listing the devices, revoking one, listing
-    the join requests and deciding one need the calling device's id in the `Conseal-Device-Id`
-    header, as the sync routes do. The server refuses a request without it (`400 invalid_request`),
+    the join requests, deciding one, rotating the key and reading the history need the calling
+    device's id in the `Conseal-Device-Id` header, as the sync routes do. The server refuses a request without it (`400 invalid_request`),
     from a device the circle doesn't have (`403 unknown_device`), or from one it revoked
     (`403 device_revoked`). The other routes don't take it: a device calls them before it is a
     member, or they name it in their path or body. The header is the device's own word: it keeps
@@ -31,8 +31,8 @@ info:
 
     ## The ceremony
 
-    1. The first device creates the circle (`createCircle`): the AEK commitment and its own wrapped
-       AEK.
+    1. The first device creates the circle (`createCircle`): the AEK commitment, the rotation
+       verifier (below) and its own wrapped AEK.
     2. A new device reads the commitment (`getCircle`), then posts a join request (`createJoin`)
        carrying a throwaway public key, shows a verification code derived from the commitment and
        that key, and polls the request (`getJoin`).
@@ -45,10 +45,56 @@ info:
     A device that recovers the circle from its mnemonic saves its wrapped AEK without naming a
     request: the client checks the recovered key against the commitment first.
 
+    ## Rotating the key
+
+    Revoking a device doesn't take back the AEK it held. A rotation replaces the circle's AEK, so
+    what is written from then on is sealed under a key a revoked device doesn't have. Any device
+    of the circle that holds the current AEK can rotate it, and shows that it does.
+
+    1. The device makes a new AEK from a new mnemonic, shows its words once, and waits for the
+       user to confirm they are written down. Nothing reaches the server until then.
+    2. It posts the rotation (`rotateCircle`): the proof that it holds the current AEK, the new
+       commitment and the new rotation verifier, the new AEK wrapped under its own passphrase and
+       Secret Key, its name sealed under the new AEK, and the AEKs the circle held before, sealed
+       under the new one (the history). The server applies all of it in one step, and revokes
+       every other device.
+    3. Each device it revoked joins again, through the ceremony above, as a new device with a
+       `deviceId` of its own: the revoked id stays out. Its codes cover the new commitment. A
+       device learns a rotation replaced the key by reading the circle's commitment (`getCircle`)
+       and comparing it with the one it holds: a rotation changes it, and nothing else does. A
+       server also answers `device_revoked` to the calls of a device it revoked. When it has
+       finished joining, it reads the history (`getHistory`) and opens it with the new AEK, so it
+       still opens what was sealed under the earlier ones.
+    4. A device that recovers from the newest mnemonic reads the history the same way. The older
+       mnemonics open nothing new: the commitment is the new AEK's.
+
+    The server never holds an AEK, of any generation: the history is sealed under the newest.
+
     ## What the server enforces
 
-    - **The commitment is written once.** A server that lets it change lets a substituted key pass
-      a new device's check.
+    - **The commitment changes only by a rotation.** `createCircle` writes it, as generation 0.
+      `rotateCircle` replaces it, for a device of the circle and only as the next generation, so
+      two rotations that start together can't both land (`409 stale_rotation`). No other route
+      changes it: a server that lets it change lets a substituted key pass a new device's check.
+      A caller whose answer was lost sends the same rotation again and gets `409 stale_rotation`,
+      since the generation it names is the stored one by then. It reads the circle (`getCircle`):
+      when the commitment is the one it sent, its rotation landed.
+    - **Only a device that holds the AEK rotates it.** Being a member shows nothing about the key:
+      a save with no request (`saveWrappedAek`) adds a device on the user's sign-in alone, so a
+      rotation open to every member would let such a device replace the key and lock the user out.
+      The circle keeps a *rotation verifier*, the SHA-256 of a 32-byte *rotation proof* that a
+      device derives from its AEK: HKDF-SHA-256 over the raw AEK, with no salt and the UTF-8
+      bytes `conseal-rotation-proof:v1` as the info. `createCircle` stores the verifier, and
+      `rotateCircle` carries the current AEK's proof, which the server checks against the
+      verifier in constant time (`403 invalid_rotation_proof` when it differs), and the new AEK's
+      verifier, which replaces it. The proof reveals nothing of the AEK, and it is spent: the
+      verifier it opened is replaced by the same step. Checks come in this order: the caller is a
+      member (`403 unknown_device` or `device_revoked`), the generation (`409 stale_rotation`),
+      then the proof. The verifier is never given back by any route.
+    - **A rotation is one step.** The commitment, the generation, the rotation verifier, the
+      history, the caller's wrapped AEK and name change together, every other device is revoked,
+      and the join requests waiting are deleted, since their codes cover the old commitment. A
+      rotation that fails changes nothing.
     - **A join request is short-lived and used once.** It expires five minutes after the server
       receives it, by the server's clock, never the request's own `createdAt`. Authorizing it
       starts a fresh five minutes for the new device to finish. It can be authorized or denied
@@ -56,13 +102,15 @@ info:
       sealed AEK it held.
     - **One waiting request per device.** A new request from the same `deviceId` replaces the
       waiting one.
-    - **A revoked device stays out.** Revoking deletes its wrapped AEK, and every route where it
-      acts answers `403 device_revoked`, whether it is named in the path or body or in
-      `Conseal-Device-Id`: the routes here that name a device, the ones only a member calls, and
-      the sync routes (`openapi.yaml`). Revoking it again is the exception: that succeeds, so a
-      retry is safe. The server should tell the user when a revoked device tries.
+    - **A revoked device stays out.** Revoking, and a rotation for every device but the caller's,
+      deletes its wrapped AEK, and every route where it acts answers `403 device_revoked`,
+      whether it is named in the path or body or in `Conseal-Device-Id`: the routes here that
+      name a device, the ones only a member calls, and the sync routes (`openapi.yaml`). Revoking
+      it again is the exception: that succeeds, so a retry is safe. The server should tell the
+      user when a revoked device tries.
     - **The last device can't be revoked**, so a user can't lock themselves out of their circle.
-    - **Sizes are capped.** Each sealed or wrapped object is at most 8 KB of JSON.
+    - **Sizes are capped.** Each sealed or wrapped object is at most 8 KB of JSON, except the
+      history, which is at most 64 KB.
 
     The errors share one body, `{ code, message }`, and a client acts on `code`, with the status
     where one code has two: `unknown_device` is a `403` when the device in `Conseal-Device-Id`
@@ -85,10 +133,13 @@ paths:
   /:
     get:
       operationId: getCircle
-      summary: Read the account's AEK commitment
+      summary: Read the account's AEK commitment and generation
       description: |
-        The commitment a device checks a recovered or joined AEK against. A new device reads it
-        before it makes its join key, and its verification code covers it. `404 no_circle` when the
+        The commitment a device checks a recovered or joined AEK against, and the generation it
+        belongs to: 0 from `createCircle`, one more with each rotation. A new device reads it
+        before it makes its join key, and its verification code covers it. A device that holds a
+        commitment finds out that a rotation replaced the key by reading it again: a different
+        commitment means a rotation landed. `404 no_circle` when the
         account has no circle yet, so the client offers setup.
       responses:
         '200':
@@ -108,8 +159,8 @@ paths:
       operationId: createCircle
       summary: Create the circle with its first device
       description: |
-        Stores the AEK commitment, once, and registers the founding device with its wrapped AEK.
-        Both happen or neither does.
+        Stores the AEK commitment and the rotation verifier, once, and registers the founding
+        device with its wrapped AEK. Both happen or neither does.
       requestBody:
         required: true
         content:
@@ -242,6 +293,75 @@ paths:
           $ref: '#/components/responses/Conflict'
         '410':
           $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /rotation:
+    post:
+      operationId: rotateCircle
+      summary: Replace the circle's AEK
+      description: |
+        A device of the circle hands over the proof that it holds the current AEK, the new AEK's
+        commitment and rotation verifier, the new AEK wrapped under its own passphrase and Secret
+        Key, its name sealed under the new AEK, and the history: the AEKs the circle held before,
+        sealed under the new one. The server replaces the commitment and the verifier and stores
+        the history, replaces the caller's wrapped AEK (and its name, when one is given), revokes
+        every other device and deletes the join requests waiting, all together.
+
+        `generation` is the stored one plus one. Any other value is `409 stale_rotation`, as when
+        another device rotated first, or as when the caller sends a rotation again that landed
+        already: the caller reads the circle again, and when the commitment is the one it sent,
+        its rotation took. `rotationProof` must be the one the stored verifier is the hash of, or
+        the answer is `403 invalid_rotation_proof`: a member that doesn't hold the AEK can't
+        rotate it.
+        Of two rotations that start together, the one that lands revokes the other's device, so
+        the other gets `409 stale_rotation`, or `403 device_revoked` once the revoke is seen first.
+        A `generation` that isn't a whole number of 1 or more is `400`.
+      parameters:
+        - $ref: '#/components/parameters/callingDevice'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Rotation'
+      responses:
+        '204':
+          description: The circle has a new AEK, and this device is its only one
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /history:
+    get:
+      operationId: getHistory
+      summary: Read the AEKs the circle held before, sealed under the current one
+      description: |
+        What `rotateCircle` stored, as it was stored, with the circle's generation. A circle that
+        was never rotated has generation 0 and no history. A device calls it once it holds the
+        current AEK, after it joins or recovers, and opens the history with it.
+      parameters:
+        - $ref: '#/components/parameters/callingDevice'
+      responses:
+        '200':
+          description: The circle's generation and its history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -447,7 +567,9 @@ components:
     Forbidden:
       description: |
         The device in `Conseal-Device-Id` isn't in the circle (`unknown_device`), the device is
-        revoked (`device_revoked`), or the join request isn't for this device (`join_mismatch`)
+        revoked (`device_revoked`), the join request isn't for this device (`join_mismatch`), or
+        a rotation's proof isn't the one the circle's verifier is the hash of
+        (`invalid_rotation_proof`)
       content:
         application/json:
           schema:
@@ -465,8 +587,9 @@ components:
     Conflict:
       description: |
         The account already has a circle (`circle_exists`), the device is already in it
-        (`device_registered`), it is the last device (`last_device`), or the join request has
-        already been decided (`join_not_pending`) or isn't authorized (`join_not_authorized`)
+        (`device_registered`), it is the last device (`last_device`), the join request has
+        already been decided (`join_not_pending`) or isn't authorized (`join_not_authorized`), or
+        the rotation isn't the next generation (`stale_rotation`)
       content:
         application/json:
           schema:
@@ -575,23 +698,95 @@ components:
           $ref: '#/components/schemas/PublicJwk'
       additionalProperties: true
 
+    SealedHistory:
+      type: object
+      description: |
+        The AEKs the circle held before its current one, sealed under the current one by the device
+        that rotated it. A client seals them with AES-256-GCM under the current AEK, a fresh 12-byte
+        IV and a 128-bit tag appended to the ciphertext, with the UTF-8 bytes `conseal-history:v1`
+        as additional data. The plaintext is UTF-8 JSON: `{ "keys": [{ "generation": n, "aek":
+        "<base64 of the 32 raw bytes>" }, ...] }`, newest first, one for each earlier generation,
+        so the circle's generation is the number of keys. Opaque to the server, which keeps it
+        within 64 KB of JSON.
+      required: [ciphertext, iv]
+      properties:
+        ciphertext:
+          $ref: '#/components/schemas/Base64'
+        iv:
+          $ref: '#/components/schemas/Base64'
+      additionalProperties: true
+
     Circle:
       type: object
-      required: [aekCommitment]
+      required: [aekCommitment, generation]
       properties:
         aekCommitment:
           description: SHA-256 of the raw AEK, 32 bytes
           allOf:
             - $ref: '#/components/schemas/Base64'
+        generation:
+          type: integer
+          minimum: 0
+          description: How many times the circle's AEK was replaced; 0 until the first rotation
+
+    Rotation:
+      type: object
+      required: [generation, aekCommitment, rotationProof, rotationVerifier, wrappedAek, sealedHistory]
+      properties:
+        generation:
+          type: integer
+          minimum: 1
+          description: The circle's generation after the rotation, the stored one plus one
+        aekCommitment:
+          description: SHA-256 of the new raw AEK, 32 bytes
+          allOf:
+            - $ref: '#/components/schemas/Base64'
+        rotationProof:
+          description: |
+            The current AEK's rotation proof, 32 bytes: the SHA-256 of it is the stored verifier.
+            Only a device that holds the current AEK makes it
+          allOf:
+            - $ref: '#/components/schemas/Base64'
+        rotationVerifier:
+          description: SHA-256 of the new AEK's rotation proof, 32 bytes. It replaces the stored verifier
+          allOf:
+            - $ref: '#/components/schemas/Base64'
+        wrappedAek:
+          $ref: '#/components/schemas/WrappedAek'
+        sealedMeta:
+          description: The calling device's name and platform, sealed under the new AEK; absent keeps the one stored
+          allOf:
+            - $ref: '#/components/schemas/SealedDeviceMeta'
+        sealedHistory:
+          $ref: '#/components/schemas/SealedHistory'
+
+    History:
+      type: object
+      required: [generation]
+      properties:
+        generation:
+          type: integer
+          minimum: 0
+        sealedHistory:
+          description: Absent while the generation is 0
+          allOf:
+            - $ref: '#/components/schemas/SealedHistory'
 
     NewCircle:
       type: object
-      required: [deviceId, aekCommitment, wrappedAek]
+      required: [deviceId, aekCommitment, rotationVerifier, wrappedAek]
       properties:
         deviceId:
           $ref: '#/components/schemas/DeviceId'
         aekCommitment:
-          description: SHA-256 of the raw AEK, 32 bytes; written once
+          description: SHA-256 of the raw AEK, 32 bytes; a rotation replaces it
+          allOf:
+            - $ref: '#/components/schemas/Base64'
+        rotationVerifier:
+          description: |
+            SHA-256 of the AEK's rotation proof, 32 bytes: what a rotation's proof is checked
+            against, so that only a device that holds the AEK can rotate it. A rotation replaces it.
+            No route gives it back
           allOf:
             - $ref: '#/components/schemas/Base64'
         wrappedAek:
@@ -745,6 +940,8 @@ components:
             - join_not_authorized
             - join_mismatch
             - join_expired
+            - stale_rotation
+            - invalid_rotation_proof
             - rate_limited
         message:
           type: string
