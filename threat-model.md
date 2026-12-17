@@ -806,11 +806,11 @@ device. In the Microsoft account's settings, the user:
 2. signs out everywhere, which Microsoft says ends the account's
    sessions in "browsers, apps, and anywhere else" the account is used
    to sign in, within 24 hours. Microsoft doesn't name OneDrive's own
-   app there, so on a lost computer it may stay signed in until it is
-   unlinked there, which a user who no longer holds the computer can't
-   do. That is not from Microsoft's pages. It reaches the whole
-   OneDrive, the app's folder included, with the account's own sign-in
-   and no token of the app's
+   app there. That app reaches the whole OneDrive, the app's folder
+   included, with the account's own sign-in and no token of the app's,
+   so on a lost computer it may stay signed in until it is unlinked
+   there. No way to unlink it from elsewhere was found in Microsoft's
+   pages, and none was tested
 3. removes the app under the account's app permissions, which takes back
    what the user gave it, on every device. An access token the device
    already holds works until it expires
@@ -992,7 +992,7 @@ The properties in this document hold **only if** these are true:
 | 9 | The app shows the **verification code** and approves a join only once the user confirms it matches | A server can swap the joining device's key and receive the AEK (§4.5) |
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
-| 12 | An app on the user's own storage tells the user how to **cut every sign-in a revoked device has** there: the storage's own apps on the device, its sessions on the storage's site, and the app's tokens | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
+| 12 | An app on the user's own storage tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and the storage's own apps on the device (on OneDrive, the steps may not reach that app, §10.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 | 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
 
 ---
