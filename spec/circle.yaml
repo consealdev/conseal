@@ -60,10 +60,11 @@ info:
        every other device.
     3. Each device it revoked joins again, through the ceremony above, as a new device with a
        `deviceId` of its own: the revoked id stays out. Its codes cover the new commitment. A
-       device learns a rotation revoked it when its calls answer `device_revoked` and the
-       generation `getCircle` gives is higher than the one it holds. When it has finished joining,
-       it reads the history (`getHistory`) and opens it with the new AEK, so it still opens what
-       was sealed under the earlier ones.
+       device learns a rotation replaced the key by reading the circle's commitment (`getCircle`)
+       and comparing it with the one it holds: a rotation changes it, and nothing else does. A
+       server also answers `device_revoked` to the calls of a device it revoked. When it has
+       finished joining, it reads the history (`getHistory`) and opens it with the new AEK, so it
+       still opens what was sealed under the earlier ones.
     4. A device that recovers from the newest mnemonic reads the history the same way. The older
        mnemonics open nothing new: the commitment is the new AEK's.
 
@@ -90,8 +91,8 @@ info:
       verifier it opened is replaced by the same step. Checks come in this order: the caller is a
       member (`403 unknown_device` or `device_revoked`), the generation (`409 stale_rotation`),
       then the proof. The verifier is never given back by any route.
-    - **A rotation is one step.** The commitment, the generation, the history, the caller's wrapped
-      AEK and name change together, every other device is revoked, and the join requests waiting
+    - **A rotation is one step.** The commitment, the generation, the rotation verifier, the
+      history, the caller's wrapped AEK and name change together, every other device is revoked, and the join requests waiting
       are deleted, since their codes cover the old commitment. A rotation that fails changes
       nothing.
     - **A join request is short-lived and used once.** It expires five minutes after the server
@@ -132,10 +133,13 @@ paths:
   /:
     get:
       operationId: getCircle
-      summary: Read the account's AEK commitment
+      summary: Read the account's AEK commitment and generation
       description: |
-        The commitment a device checks a recovered or joined AEK against. A new device reads it
-        before it makes its join key, and its verification code covers it. `404 no_circle` when the
+        The commitment a device checks a recovered or joined AEK against, and the generation it
+        belongs to: 0 from `createCircle`, one more with each rotation. A new device reads it
+        before it makes its join key, and its verification code covers it. A device that holds a
+        commitment finds out that a rotation replaced the key by reading it again: a different
+        commitment means a rotation landed. `404 no_circle` when the
         account has no circle yet, so the client offers setup.
       responses:
         '200':
@@ -937,6 +941,7 @@ components:
             - join_mismatch
             - join_expired
             - stale_rotation
+            - invalid_rotation_proof
             - rate_limited
         message:
           type: string
