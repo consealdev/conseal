@@ -285,6 +285,9 @@ paths:
 
         `generation` is the stored one plus one. Any other value is `409 stale_rotation`, as when
         another device rotated first: the caller reads the circle again before it tries once more.
+        Of two rotations that start together, the one that lands revokes the other's device, so
+        the other gets `409 stale_rotation`, or `403 device_revoked` once the revoke is seen first.
+        A `generation` that isn't a whole number of 1 or more is `400`.
       parameters:
         - $ref: '#/components/parameters/callingDevice'
       requestBody:

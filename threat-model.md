@@ -310,9 +310,9 @@ revoked device holds none of that: it keeps what it held, and reads nothing seal
 The steps. The rotating device makes a new mnemonic and derives the AEK from it as setup does, and shows the words
 once. Nothing is written until the user confirms they are written down. It then seals the AEKs it holds under the new
 one (the history), wraps the new AEK under its own passphrase and Secret Key, and posts the rotation: the new
-commitment, its wrapped AEK, its sealed name and the history. The server (or, on the user's own storage, the device)
-replaces them together, and revokes every other device. Each of those joins again as a new device, and reads the
-history once it holds the new AEK.
+commitment, its wrapped AEK, its sealed name and the history. The server replaces them together, and revokes every
+other device; on the user's own storage the device writes them in the order of §10.3. Each of those joins again as a
+new device, and reads the history once it holds the new AEK.
 
 What it enforces:
 
@@ -772,12 +772,26 @@ transport:
 
 - **The commitment changes only by a rotation.** Setup writes
   `circle/commitment.json`, with generation 0, only when no such file
-  exists, and a second setup gets `circle_exists`. A rotation writes it
-  over (§4.7), naming the version it read, so only one of two rotations
-  that start together lands, and refuses the other with `stale_rotation`.
-  It writes the history in `circle/history.json` and deletes the other
-  devices' files. A revoked device can't be refused by it, but loses its
-  file, so the devices that were revoked join again.
+  exists, and a second setup gets `circle_exists`. A rotation (§4.7)
+  takes the commitment before it changes anything else, so only one of
+  two rotations that start together lands, and the other gets
+  `stale_rotation`. On Dropbox it writes `circle/commitment.json` over,
+  naming the version it read. On OneDrive it adds
+  `circle/commitment.<generation>.json`, which OneDrive creates only when
+  no such file exists, and the commitment is the file of the highest
+  generation; the earlier files stay, so a rotation that is late can't
+  make the file of a generation again.
+- **A rotation writes the history before it takes the commitment.** The
+  history is `circle/history/<commitment>.json`, named for the
+  commitment of the AEK it is sealed under, so each rotation has a file
+  of its own: one that doesn't take writes over nothing the circle uses.
+  Once the commitment is taken, the rotation writes the caller's own
+  device file, then deletes the other devices' files, the waiting joins
+  and the earlier history files, in that order, so a rotation that stops
+  part way leaves the circle with a commitment and a history that match,
+  and the same rotation sent again finishes it. A revoked device can't be
+  refused by the files, but loses its own, so the devices that were
+  revoked join again.
 - **A join expires five minutes after the storage received it.** A
   request's receipt time is the time Dropbox or OneDrive recorded for
   its file, which the joining device doesn't set, and `authorizeJoin`
@@ -816,7 +830,8 @@ version writes to a number that is free again. After each write the
 transport lists the record's folder: a newer version means the write is
 stale, so it deletes its own file and answers with the conflict. The
 circle's files are written the same way, except a device's own file,
-which only that device replaces.
+which only that device replaces, and a history file, which only the
+rotation that names it writes.
 
 ### 10.4 A revoked device
 
