@@ -740,12 +740,12 @@ anyone who can read and write it: another user of the computer with access,
 a program on it, or whatever backs it up or syncs it elsewhere. This section
 says what changes, and where the three differ.
 
-A folder is for Chrome and Edge on a desktop computer, and is one browser's
-on one computer. It has no sign-in and no join: no other device reaches it
-to approve one, so `createJoin` is refused, and a browser that opens a
-folder another one set up, as a copy on a new computer, recovers with the
-mnemonic. The browser's permission on the folder is what the app has there,
-and it guards nothing against other programs.
+A folder is for Chrome and Edge on a desktop computer, and is for one
+browser profile on one computer. It has no sign-in and no join: no other
+device reaches it to approve one, so `createJoin` is refused, and a browser
+that opens a folder another one set up, as a copy on a new computer,
+recovers with the mnemonic. The browser's permission on the folder is what
+the app has there, and it guards nothing against other programs.
 
 ### 10.1 What the storage login alone can't do
 
@@ -788,24 +788,25 @@ between it and the files:
   device does. A device file it deletes takes the device off the list,
   and the device goes on working: it keeps its wrapped AEK in its own
   store (§4.5), and its own sign-in to the storage.
-- **Change files outside the app.** A record file deleted in the
-  storage, rather than through a tombstone, is passed over by the pull,
-  and the devices that hold the record keep it. The keyring's is written
-  back at the next sync of a device that holds it; when a device that
-  doesn't syncs first, it makes a new one, which every device takes
-  (§7.1). A file edited by hand fails to open: the engine reports it as
-  unreadable and goes on. A file added to a record's folder under a
-  higher version number than the record's is read as its newest version.
-  When it is neither a sealed record nor a tombstone, the engine reports
-  it unreadable and stops the record's writes (`unreadable_conflict`)
-  until the file is deleted. A tombstone is plain text, so a file that
-  reads `{"deletedAt": …}` is taken as a delete, with no report: with
-  the built-in merge policy, the devices that hold no unsent change drop
-  the record. When it is a sealed record, such as a genuine old record
-  put back, the devices merge it with their own. A merge that differs
-  from the old record is written above it, which deletes it. A merge
-  that equals it is taken as settled and nothing is written, so the old
-  file stays until the record's next write.
+- **Change files outside the app.** A record file deleted in the storage,
+  rather than through a tombstone, is passed over by the pull, and the
+  devices that hold the record keep it. The keyring's is written back at
+  the next sync of a device that holds it; when a device that doesn't syncs
+  first, it makes a new one, which every device takes (§7.1). A file edited
+  by hand doesn't open: a device that reads it reports it as unreadable and
+  goes on, and a device that already holds that version doesn't read it
+  again, so its next save replaces it. A file added to a record's folder
+  under a higher version number than the record's is read as its newest
+  version. When it is neither a sealed record nor a tombstone, the engine
+  reports it unreadable and stops the record's writes
+  (`unreadable_conflict`) until the file is deleted. A tombstone is plain
+  text, so a file that reads `{"deletedAt": …}` is taken as a delete, with
+  no report: with the built-in merge policy, the devices that hold no
+  unsent change drop the record. When it is a sealed record, such as a
+  genuine old record put back, the devices merge it with their own. A merge
+  that differs from the old record is written above it, which deletes it. A
+  merge that equals it is taken as settled and nothing is written, so the
+  old file stays until the record's next write.
 
 ### 10.3 What the devices keep instead of a server
 
@@ -820,11 +821,13 @@ transport:
   `circle/commitment.<generation>.json` the same way, before it changes a
   device's file or a join, so only one of two rotations that start together
   lands, and the other gets `stale_rotation`. The commitment is the file of
-  the highest generation; the earlier files stay, so a rotation that is late
-  can't make the file of a generation again. These rest on the storage
-  refusing a new file at a path that is taken, as Dropbox and OneDrive do. A
-  folder has no such refusal of its own: the transports hold a Web Lock, so
-  the tabs of one browser take turns, and nothing holds off another program.
+  the highest generation; the earlier files stay, so a rotation that is
+  late can't make the file of a generation again. These rest on the storage
+  refusing a new file at a path that is taken, also when two writes arrive
+  at once: OneDrive did in a test, and Dropbox's `add` mode wasn't tried
+  that way. A folder has no such refusal of its own: the transports hold a
+  Web Lock, so the tabs of one browser profile take turns, and nothing
+  holds off another program.
 - **A rotation writes the history before it takes the commitment.** The
   history is `circle/history/<commitment>.json`, named for the
   commitment of the AEK it is sealed under, in lowercase hex of its 32
@@ -879,11 +882,12 @@ is free again. After each write the transport lists the record's folder: a
 newer version means the write is stale, so it deletes its own file and
 answers with the conflict. The circle's files are written the same way,
 except a device's own file, which only that device replaces, and a history
-file, which only the rotation that names it writes. A folder refuses no
-such file itself: the transport looks for it and then writes it, under the
-Web Lock. So a writer outside the lock, another browser or a program that
-copies the folder between computers, can write over a version, and that
-update is lost with no conflict (§13).
+file, which only the rotation that names it writes. A folder itself doesn't
+refuse to create a file at a path that is taken: the transport looks for
+the file and then writes it, under the Web Lock. So a writer outside the
+lock, such as another browser, another profile of the same browser or a
+sync client on the folder, can write over a version, and that update is
+lost with no conflict (§13).
 
 ### 10.4 A revoked device
 
@@ -969,8 +973,9 @@ devices open like any sealed before the rotation.
   client secret.
 - **A folder has no sign-in and no token.** The app has the handle the
   browser gave when the user picked the folder, and keeps it in IndexedDB.
-  While the browser grants access, a script on the app's origin reaches what
-  the handle reaches (§12.1).
+  While the browser grants access, a script on the app's origin reaches
+  everything in the folder the user picked, files that aren't the app's too
+  (§12.1).
 - **The app sees its own folder.** The Dropbox app has the App folder
   access, and the OneDrive sign-in asks for `Files.ReadWrite.AppFolder`:
   neither reaches the rest of the user's files. The OneDrive sign-in goes
@@ -1138,7 +1143,7 @@ The properties in this document hold **only if** these are true:
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
 | 12 | An app on Dropbox or OneDrive tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and, where the storage gives a way, its own apps on the device (OneDrive's steps may not reach that app, §10.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 | 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
-| 14 | An app that keeps the data in a folder tells the user it is for **one browser on one computer**: not another browser, nor a folder that a service copies between computers | Two writers can overwrite each other's version of a record with no conflict, and the update is lost (§10.3) |
+| 14 | An app that keeps the data in a folder tells the user it is for **one browser on one computer**: not another browser or browser profile, nor a folder that a sync client copies | Two writers can overwrite each other's version of a record with no conflict, and the update is lost (§10.3) |
 
 ---
 
