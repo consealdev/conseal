@@ -53,8 +53,8 @@ npm install @consealdev/conseal
 Its root is the crypto core, `@consealdev/conseal/sync` has the circle
 client and the sync engine, `@consealdev/conseal/ui` has the screens, and
 `@consealdev/conseal/cloud/folder`, `/cloud/dropbox` and `/cloud/onedrive`
-keep the data in a folder on the user's computer, their Dropbox or their
-personal OneDrive.
+keep the data in a folder on the user's computer (Chrome and Edge on
+desktop), their Dropbox or their personal OneDrive.
 The first device creates the circle, and every record is sealed before it
 leaves the device:
 

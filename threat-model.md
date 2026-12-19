@@ -63,7 +63,7 @@ It has four layers, one per entry point of `@consealdev/conseal`:
 | The user's devices | Plaintext and the AEK. A device that runs an attacker's script (XSS, a malicious extension) can use both (§12.1) |
 | The server, its storage and its operator | Availability and honest ordering. Never with content: everything it stores is sealed before it leaves a device |
 | The host app's sign-in | Which user a request belongs to. Whoever can sign in as the user can read and write their ciphertext, but not open it |
-| The user's own storage, and whoever has its login | As the server, though it keeps none of the circle's rules: the devices keep them (§10) |
+| The user's own storage, and whoever has its login or, for a folder, can read and write it | As the server, though it keeps none of the circle's rules: the devices keep them (§10) |
 | The network | Nothing. TLS protects requests, and presigned URLs carry their own short-lived authority |
 | The browser's `SubtleCrypto` | Every cryptographic operation. A backdoored browser breaks everything (§13) |
 
@@ -304,7 +304,7 @@ The circle routes are [`spec/circle.yaml`](spec/circle.yaml).
 
 - **Take the AEK back from a revoked device.** A revoked device that follows the contract stops syncing
   (§4.4) but keeps the AEK it held, and can open everything sealed under it. A rotation (§4.7) makes it unable to
-  read what is written after it. On the user's own storage a revoked device doesn't even stop syncing until every
+  read what is written after it. On Dropbox and OneDrive a revoked device doesn't even stop syncing until every
   sign-in it has there is cut (§10.4).
 - **Guarantee availability.** The server can refuse, deny or expire any join, and withhold the device list.
 
@@ -322,7 +322,7 @@ history. The server replaces them together, and revokes every other device; on t
 writes them in the order of §10.3. Each of those joins again as a new device with an id of its own, and reads the
 history once it holds the new AEK. A device learns a rotation replaced the key by reading the circle's commitment and
 comparing it with the one it holds: only a rotation changes it. A server also refuses the revoked device's calls as
-revoked; on the user's own storage nothing refuses its sync, its listing or its join, but its device file is gone, so
+revoked; on Dropbox and OneDrive nothing refuses its sync, its listing or its join, but its device file is gone, so
 rotating the key and reading the history fail (§10.3).
 
 What it enforces:
@@ -740,11 +740,12 @@ anyone who can read and write it: another user of the computer with access,
 a program on it, or whatever backs it up or syncs it elsewhere. This section
 says what changes, and where the three differ.
 
-A folder is one browser's on one computer. It has no sign-in and no join: no
-other device reaches it to approve one, so `createJoin` is refused, and a
-browser that opens a folder another one set up, as a copy on a new computer,
-recovers with the mnemonic. The browser's permission on the folder is what
-the app has there, and it guards nothing against other programs.
+A folder is for Chrome and Edge on a desktop computer, and is one browser's
+on one computer. It has no sign-in and no join: no other device reaches it
+to approve one, so `createJoin` is refused, and a browser that opens a
+folder another one set up, as a copy on a new computer, recovers with the
+mnemonic. The browser's permission on the folder is what the app has there,
+and it guards nothing against other programs.
 
 ### 10.1 What the storage login alone can't do
 
@@ -865,20 +866,24 @@ passphrase check depends on them (§4.2, §4.5).
 
 **Records are never written over.** A record is written as a new file for
 each version, `<recordId>.<n>.json`, which the storage creates only when no
-such file exists: a refusal is the conflict the engine merges. The reason is
-OneDrive's check on a file's version, `If-Match`, which isn't
-all-or-nothing: on a personal OneDrive, two writes that name the same version
-and start a moment apart can both succeed, and the device that lost can't
-tell. A record that is replaced could then lose an update unseen, and the
-engine would skip the lost value, since a device that holds a record's
+such file exists: a refusal is the conflict the engine merges. The reason
+is OneDrive's check on a file's version, `If-Match`, which isn't
+all-or-nothing: on a personal OneDrive, two writes that name the same
+version and start a moment apart can both succeed, and the device that lost
+can't tell. A record that is replaced could then lose an update unseen, and
+the engine would skip the lost value, since a device that holds a record's
 version doesn't pull it again. Dropbox and a folder keep the same files, so
 that what one holds opens in another. A version is deleted when the next is
-written, so a device that built on an old version writes to a number that is
-free again. After each write the transport lists the record's folder: a
+written, so a device that built on an old version writes to a number that
+is free again. After each write the transport lists the record's folder: a
 newer version means the write is stale, so it deletes its own file and
 answers with the conflict. The circle's files are written the same way,
 except a device's own file, which only that device replaces, and a history
-file, which only the rotation that names it writes.
+file, which only the rotation that names it writes. A folder refuses no
+such file itself: the transport looks for it and then writes it, under the
+Web Lock. So a writer outside the lock, another browser or a program that
+copies the folder between computers, can write over a version, and that
+update is lost with no conflict (§13).
 
 ### 10.4 A revoked device
 
@@ -1131,8 +1136,9 @@ The properties in this document hold **only if** these are true:
 | 9 | The app shows the **verification code** and approves a join only once the user confirms it matches | A server can swap the joining device's key and receive the AEK (§4.5) |
 | 10 | An app that runs the circle without `CircleClient` takes the **commitment before the key pair**, derives the approving device's code from **its own commitment**, and **finishes a join only once the codes are confirmed** | A server can answer a join itself and read everything the device seals (§4.3) |
 | 11 | Collections where a stale value matters use a **merge policy that compares versions** | A dishonest server can roll records back unnoticed (§6.3) |
-| 12 | An app on the user's own storage tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and, where the storage gives a way, its own apps on the device (OneDrive's steps may not reach that app, §10.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
+| 12 | An app on Dropbox or OneDrive tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and, where the storage gives a way, its own apps on the device (OneDrive's steps may not reach that app, §10.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§10.4) |
 | 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
+| 14 | An app that keeps the data in a folder tells the user it is for **one browser on one computer**: not another browser, nor a folder that a service copies between computers | Two writers can overwrite each other's version of a record with no conflict, and the update is lost (§10.3) |
 
 ---
 
@@ -1148,8 +1154,8 @@ These are deliberately outside conseal:
   syncing (§4.4) but doesn't take back the AEK it held, or the identity in
   the keyring. A rotation (§4.7) makes it unable to read what is written
   after it, with a new identity (§7.1); what it held stays open to it. On
-  the user's own storage, revoking doesn't stop the device syncing
-  either: cutting every sign-in it has there does (§10.4).
+  Dropbox and OneDrive, revoking doesn't stop the device syncing either:
+  cutting every sign-in it has there does (§10.4).
 - **Post-quantum cryptography.** None of the algorithms are yet mandated for browsers; conseal will revisit when
   `SubtleCrypto` adds them.
 - **Obfuscation.** conseal doesn't hide that data is encrypted.
