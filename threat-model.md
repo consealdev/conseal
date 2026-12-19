@@ -1,10 +1,11 @@
 # conseal threat model
 
 > **Version:** December 2026
-> **Scope:** `@consealdev/conseal` with its `/sync`, `/ui` and
-> `/cloud/dropbox` and `/cloud/onedrive` entry points, the wire contract
-> in [`spec/`](spec), backends that serve it, such as `ConsealDev.Conseal`,
-> and the user's own Dropbox or personal OneDrive
+> **Scope:** `@consealdev/conseal` with its `/sync`, `/ui`,
+> `/cloud/folder`, `/cloud/dropbox` and `/cloud/onedrive` entry points, the wire
+> contract in [`spec/`](spec), backends that serve it, such as
+> `ConsealDev.Conseal`, and the user's own storage: a folder on their
+> computer, their Dropbox or their personal OneDrive
 > **Audience:** integrators, security reviewers and auditors
 
 What conseal protects, against whom, and what it relies on. Each section says what conseal enforces, what that
@@ -27,10 +28,10 @@ It has four layers, one per entry point of `@consealdev/conseal`:
   `SyncEngine`, which moves the user's records between their devices as the contract in [`spec/`](spec) defines.
 - **The ceremony screens** (`@consealdev/conseal/ui`): Lit components over `CircleClient`, with no crypto or HTTP of
   their own.
-- **The user's own storage** (`@consealdev/conseal/cloud/dropbox` and
-  `@consealdev/conseal/cloud/onedrive`): transports that sync the records
-  and run the circle on the user's Dropbox or personal OneDrive, with no
-  server (§10).
+- **The user's own storage** (`@consealdev/conseal/cloud/folder`,
+  `/cloud/dropbox` and `/cloud/onedrive`): transports that sync the records
+  and run the circle in a folder on the user's computer, or on their Dropbox
+  or personal OneDrive, with no server (§10).
 
 ### Key assets
 
@@ -584,7 +585,7 @@ record, so the server holds it without being able to open it.
   generation's id.
 - **Written back when the server loses it.** Every sync pulls the keyring
   from the start, so a device that holds it sees when the server no longer
-  does, as when its file was deleted from the user's Dropbox or OneDrive,
+  does, as when its file was deleted from the user's own storage,
   and pushes its copy again with no base version in that same sync. When a
   device that didn't hold it made a new one first, as one that joins or
   recovers before any device that holds it syncs, this device takes that one
@@ -601,7 +602,7 @@ record, so the server holds it without being able to open it.
   the identity every other device holds isn't overwritten. A keyring the
   server sealed itself is refused the same way, so a server can't make a
   client take an identity of its own. Once the server's keyring is gone, as
-  when its file was deleted from the user's Dropbox or OneDrive, this
+  when its file was deleted from the user's own storage, this
   device's goes up again with no base version, as at creation.
 - **Out of the app's reach.** No registry collection's name or id may start with `_`, which marks the engine's own,
   so `get`, `save`, `remove` and `importAll` never reach the keyring, and a crafted export can't plant an identity.
@@ -726,22 +727,31 @@ user controls their data, not only holds the keys to it: if the app goes away, t
 
 ## 10. The user's own storage
 
-`@consealdev/conseal/cloud/dropbox` and `@consealdev/conseal/cloud/onedrive`
-sync the records and run the circle on the user's own Dropbox or personal
-OneDrive, with no server of the app's. Each has two transports that keep
-everything as files in the app's folder there: a record file holds the
-same three envelope fields a server stores, a blob file the same sealed
-bytes, and a device file the same wrapped AEK. Sealing is unchanged (§3,
-§6.1, §8). The storage stands where the server stands in this model, and
-so does anyone who can sign in to the user's account there. This section
-says what changes, and where the two providers differ.
+`@consealdev/conseal/cloud/folder`, `/cloud/dropbox` and `/cloud/onedrive`
+sync the records and run the circle on a folder of the user's computer, or
+on the user's own Dropbox or personal OneDrive, with no server of the app's.
+Each has two transports, and all three keep the same files in the same
+folders: a record file holds the same three envelope fields a server stores,
+a blob file the same sealed bytes, and a device file the same wrapped AEK.
+So a copy of one storage's files opens in another. Sealing is unchanged (§3,
+§6.1, §8). The storage stands where the server stands in this model, and so
+does anyone who can sign in to the user's account there, or for a folder,
+anyone who can read and write it: another user of the computer with access,
+a program on it, or whatever backs it up or syncs it elsewhere. This section
+says what changes, and where the three differ.
+
+A folder is one browser's on one computer. It has no sign-in and no join: no
+other device reaches it to approve one, so `createJoin` is refused, and a
+browser that opens a folder another one set up, as a copy on a new computer,
+recovers with the mnemonic. The browser's permission on the folder is what
+the app has there, and it guards nothing against other programs.
 
 ### 10.1 What the storage login alone can't do
 
-Whoever has the Dropbox or Microsoft login, the provider included, reads
-every file in the app's folder: the ciphertext, wrapped keys and
-commitment a server holds (§3.1), and gains as little from them. It
-can't:
+Whoever has the Dropbox or Microsoft login, the provider included, or can
+read the folder, reads every file the app keeps there: the ciphertext,
+wrapped keys and commitment a server holds (§3.1), and gains as little from
+them. It can't:
 
 - **Open anything.** Records and blobs need the AEK, and each wrapped AEK
   needs its device's passphrase and Secret Key (§3.2).
@@ -759,14 +769,14 @@ can't:
 It can do what a dishonest server can, and more, since nothing stands
 between it and the files:
 
-- **Roll back, withhold, fork and destroy** (§6.3). Dropbox keeps earlier
-  versions of each file, so restoring an old record takes a few clicks.
-  OneDrive's transport deletes a record's older file when the next is
-  written, and OneDrive's recycle bin keeps it for 30 days: from there
-  the old file can be copied back under a higher version number, which
-  the next pull reads as the newest. The old record opens, since it is
-  genuine: only a merge policy that compares versions inside the
-  plaintext keeps the newer value (§6.7).
+- **Roll back, withhold, fork and destroy** (§6.3). The transports delete a
+  record's older file when the next is written, and Dropbox and OneDrive
+  keep deleted files for a while, 30 days or more: from there the old file
+  can be copied back under a higher version number, which the next pull
+  reads as the newest. A folder has no such history of its own, but a backup
+  of the computer can. The old record opens, since it is genuine: only a
+  merge policy that compares versions inside the plaintext keeps the newer
+  value (§6.7).
 - **Break the circle's rules** (§10.3). Each break makes joins fail or
   the device list wrong, and hands out no key while the codes are
   compared.
@@ -783,18 +793,18 @@ between it and the files:
   back at the next sync of a device that holds it; when a device that
   doesn't syncs first, it makes a new one, which every device takes
   (§7.1). A file edited by hand fails to open: the engine reports it as
-  unreadable and goes on. On OneDrive, a file added to a record's folder
-  under a higher version number than the record's is read as its newest
-  version. When it is neither a sealed record nor a tombstone, the
-  engine reports it unreadable and stops the record's writes
-  (`unreadable_conflict`) until the file is deleted. A tombstone is plain
-  text, so a file that reads `{"deletedAt": …}` is taken as a delete,
-  with no report: with the built-in merge policy, the devices that hold
-  no unsent change drop the record. When it is a sealed record, such as
-  a genuine old record put back, the devices merge it with their own. A
-  merge that differs from the old record is written above it, which
-  deletes it. A merge that equals it is taken as settled and nothing is
-  written, so the old file stays until the record's next write.
+  unreadable and goes on. A file added to a record's folder under a
+  higher version number than the record's is read as its newest version.
+  When it is neither a sealed record nor a tombstone, the engine reports
+  it unreadable and stops the record's writes (`unreadable_conflict`)
+  until the file is deleted. A tombstone is plain text, so a file that
+  reads `{"deletedAt": …}` is taken as a delete, with no report: with
+  the built-in merge policy, the devices that hold no unsent change drop
+  the record. When it is a sealed record, such as a genuine old record
+  put back, the devices merge it with their own. A merge that differs
+  from the old record is written above it, which deletes it. A merge
+  that equals it is taken as settled and nothing is written, so the old
+  file stays until the record's next write.
 
 ### 10.3 What the devices keep instead of a server
 
@@ -805,15 +815,15 @@ transport:
 
 - **The commitment changes only by a rotation.** Setup writes
   `circle/commitment.json`, with generation 0, only when no such file
-  exists, and a second setup gets `circle_exists`. A rotation (§4.7)
-  takes the commitment before it changes a device's file or a join, so
-  only one of two rotations that start together lands, and the other gets
-  `stale_rotation`. On Dropbox it writes `circle/commitment.json` over,
-  naming the version it read. On OneDrive it adds
-  `circle/commitment.<generation>.json`, which OneDrive creates only when
-  no such file exists, and the commitment is the file of the highest
-  generation; the earlier files stay, so a rotation that is late can't
-  make the file of a generation again.
+  exists, and a second setup gets `circle_exists`. A rotation (§4.7) adds
+  `circle/commitment.<generation>.json` the same way, before it changes a
+  device's file or a join, so only one of two rotations that start together
+  lands, and the other gets `stale_rotation`. The commitment is the file of
+  the highest generation; the earlier files stay, so a rotation that is late
+  can't make the file of a generation again. These rest on the storage
+  refusing a new file at a path that is taken, as Dropbox and OneDrive do. A
+  folder has no such refusal of its own: the transports hold a Web Lock, so
+  the tabs of one browser take turns, and nothing holds off another program.
 - **A rotation writes the history before it takes the commitment.** The
   history is `circle/history/<commitment>.json`, named for the
   commitment of the AEK it is sealed under, in lowercase hex of its 32
@@ -832,15 +842,12 @@ transport:
   refuses the request once the approving device's clock is five minutes
   past it (§4.1). A device that lists the joins deletes request files
   more than ten minutes old.
-- **A join is answered once.** A second answer is refused with
-  `join_not_pending`. On Dropbox, an answer replaces the request only in
-  the version the device read, so an answer to a request changed in
-  between is refused too. On OneDrive, an answer is a file of its own,
-  created only when none exists, and it isn't tied to the version of the
-  request: one rewritten after the device read it is answered anyway.
-  Nothing hangs on that, since the AEK in an answer is sealed to the key
-  the approving device read and showed the codes for (§4.1), so a request
-  rewritten later redirects nothing.
+- **A join is answered once.** An answer is a file of its own, created only
+  when none exists, so a second answer is refused with `join_not_pending`.
+  It isn't tied to the version of the request: one rewritten after the
+  device read it is answered anyway. Nothing hangs on that, since the AEK in
+  an answer is sealed to the key the approving device read and showed the
+  codes for (§4.1), so a request rewritten later redirects nothing.
 - **The last device stays.** Revoking refuses the circle's last device
   with `last_device`.
 - **Nothing checks a rotation's proof.** The files keep no verifier, and
@@ -856,24 +863,28 @@ them: joins then fail, a join stays open longer, or the device list is
 wrong. Breaking them hands out no AEK, since neither the codes nor the
 passphrase check depends on them (§4.2, §4.5).
 
-**OneDrive's records are never written over.** OneDrive's check on a
-file's version, `If-Match`, isn't all-or-nothing: on a personal OneDrive,
-two writes that name the same version and start a moment apart can both
-succeed, and the device that lost can't tell. A record that is replaced
-could then lose an update unseen, and the engine would skip the lost
-value, since a device that holds a record's version doesn't pull it
-again. So the OneDrive transport writes a record as a new file for each
-version, `<recordId>.<n>.json`, which OneDrive creates only when no such
-file exists: a refusal is the conflict the engine merges. A version is
-deleted when the next is written, so a device that built on an old
-version writes to a number that is free again. After each write the
-transport lists the record's folder: a newer version means the write is
-stale, so it deletes its own file and answers with the conflict. The
-circle's files are written the same way, except a device's own file,
-which only that device replaces, and a history file, which only the
-rotation that names it writes.
+**Records are never written over.** A record is written as a new file for
+each version, `<recordId>.<n>.json`, which the storage creates only when no
+such file exists: a refusal is the conflict the engine merges. The reason is
+OneDrive's check on a file's version, `If-Match`, which isn't
+all-or-nothing: on a personal OneDrive, two writes that name the same version
+and start a moment apart can both succeed, and the device that lost can't
+tell. A record that is replaced could then lose an update unseen, and the
+engine would skip the lost value, since a device that holds a record's
+version doesn't pull it again. Dropbox and a folder keep the same files, so
+that what one holds opens in another. A version is deleted when the next is
+written, so a device that built on an old version writes to a number that is
+free again. After each write the transport lists the record's folder: a
+newer version means the write is stale, so it deletes its own file and
+answers with the conflict. The circle's files are written the same way,
+except a device's own file, which only that device replaces, and a history
+file, which only the rotation that names it writes.
 
 ### 10.4 A revoked device
+
+This is about Dropbox and OneDrive, which several devices reach. A folder is
+one computer's, so it has no device to revoke from another: whoever holds a
+copy of it holds what §10.1 and §10.2 say.
 
 Revoking deletes the device's file in `circle/devices/`. With no server,
 nothing refuses the device after that: it keeps every sign-in it has to
@@ -951,6 +962,10 @@ devices open like any sealed before the rotation.
   once. `finishDropboxSignIn` and `finishOneDriveSignIn` refuse a return
   whose `state` doesn't match, with `state_mismatch`. The app holds no
   client secret.
+- **A folder has no sign-in and no token.** The app has the handle the
+  browser gave when the user picked the folder, and keeps it in IndexedDB.
+  While the browser grants access, a script on the app's origin reaches what
+  the handle reaches (§12.1).
 - **The app sees its own folder.** The Dropbox app has the App folder
   access, and the OneDrive sign-in asks for `Files.ReadWrite.AppFolder`:
   neither reaches the rest of the user's files. The OneDrive sign-in goes
@@ -976,14 +991,14 @@ devices open like any sealed before the rotation.
 ### 10.6 What the storage learns
 
 Dropbox and Microsoft learn what a server learns (§11), with the names in
-plain sight: collection ids are folder names and record ids are file
-names. On OneDrive a record's file name also holds its version number, so
-how often each record was saved shows too. Each file's size is that of
-its record or blob, the time the storage records for each change dates
-the write, and a device file holds the time the device joined beside its
-wrapped AEK and its sealed name and platform. The storage also knows the
-account the folder belongs to, and on OneDrive the name of the app, which
-is the folder's name.
+plain sight: collection ids and record ids are folder names, and a record's
+file name holds its version number, so how often each record was saved shows
+too. Each file's size is that of its record or blob, the time the storage
+records for each change dates the write, and a device file holds the time the
+device joined beside its wrapped AEK and its sealed name and platform. The
+storage also knows the account the folder belongs to, and on OneDrive the
+name of the app, which is the folder's name. A folder on the computer shows
+the same to whoever can read it.
 
 ---
 

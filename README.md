@@ -6,9 +6,9 @@ holds it, and merging runs on the client, on plaintext.
 
 Conseal runs in your app: a library in the browser and a package in your
 ASP.NET Core backend. There is no hosted service. With no backend, the
-records and the circle are files in the app's folder on the user's own
-Dropbox or personal OneDrive, which holds what a backend would:
-ciphertext and wrapped keys.
+records and the circle are files in the user's own storage, a folder on
+their computer, their Dropbox or their personal OneDrive, which holds what a
+backend would: ciphertext and wrapped keys.
 
 ## What an app gets
 
@@ -52,8 +52,9 @@ npm install @consealdev/conseal
 
 Its root is the crypto core, `@consealdev/conseal/sync` has the circle
 client and the sync engine, `@consealdev/conseal/ui` has the screens, and
-`@consealdev/conseal/cloud/dropbox` and `@consealdev/conseal/cloud/onedrive`
-sync through the user's own Dropbox or personal OneDrive.
+`@consealdev/conseal/cloud/folder`, `/cloud/dropbox` and `/cloud/onedrive`
+keep the data in a folder on the user's computer, their Dropbox or their
+personal OneDrive.
 The first device creates the circle, and every record is sealed before it
 leaves the device:
 
