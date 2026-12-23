@@ -18,6 +18,7 @@ backend would: ciphertext and wrapped keys.
 | The circle | Shares the user's key between their devices. A new device joins when the user approves it on one that already holds the key, after comparing a verification code on both |
 | Recovery | A 24-word recovery phrase restores the key when every device is lost |
 | Channels | Shares a key between users: an invitee gets it after a member approves, with a verification code on both screens |
+| Pairing | Gives a device outside the circle, such as a library computer, one sealed session with one of the user's devices: it shows a QR code, the user's device scans it, and the user compares a code on both |
 | Sync | Saves records on the device, seals and pushes what changed, pulls what the other devices wrote, and merges it on the client. Files go in blobs |
 | Screens | The circle's setup, unlock, join, approval and device list, as Lit components |
 
