@@ -467,15 +467,20 @@ code only.
   public keys. Someone who saw the QR code has the secret, so they can
   pair with the outside device with a key pair of their own: by
   accepting the offer first, or with a relay that holds back the user's
-  key and hands over theirs. The outside device takes the first key it
-  is given and seals its first item, an empty proof, under the session
-  that key makes. The accepting device gets its code only from
+  key and hands over theirs. The outside device takes one key (below)
+  and seals its first item, an empty proof, under the session that key
+  makes. The accepting device gets its code only from
   `confirmPairing`, once that proof opens under its own session, which
   it does only when the outside device took its key. So the user's
   device shows its code only after the outside device has taken its one
   key: no one can read that code and then search for a key that matches
   it. When the outside device paired with someone else, the user's
   device shows no code at all.
+- **One key on the outside device.** `completePairing` takes one public
+  key for a pending pairing, and throws on a second call, with the same
+  key too, and on two calls at once. A relay can't hand the outside
+  device a second key, chosen to match the code the user's device
+  already shows.
 - **One key for each direction.** An item doesn't open on the side that
   sealed it, so the relay can't hand an item back to its sender as one
   from the other side.
@@ -497,19 +502,15 @@ code only.
 ### 6.3 What it relies on
 
 - **The code comparison, on the outside device.** The user confirms that
-  both devices show the same code before the outside device shows or
-  sends anything. Without it, someone who saw the QR code can pair first,
-  receive what the outside device sends, and send it what they like. The
-  accepting device needs no comparison of its own: the proof tells it
-  (§6.2).
+  both devices show the same code before the outside device shows
+  anything, or sends anything but the proof. Without it, someone who saw
+  the QR code can pair first, receive what the outside device sends, and
+  send it what they like. The accepting device needs no comparison of its
+  own: the proof tells it (§6.2).
 - **The camera.** The offer travels only in the QR code, never through
   the relay. A relay that carries the offer can replace its public key
   and sit between the two devices, with a session to each, and then make
   the two codes match by trying keys offline.
-- **One key on the outside device.** It completes the pairing once, with
-  the first public key the relay gives it. One that takes a second key
-  after the user's device showed its code reopens the search the proof
-  closes.
 - **The relay, for who and for how long.** The module has no clock and no
   account. The relay decides who may answer an offer, takes only the
   first answer, checks the outside device's token, ends the session and
@@ -1259,7 +1260,7 @@ The properties in this document hold **only if** these are true:
 | 12 | An app on Dropbox or OneDrive tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and, where the storage gives a way, its own apps on the device (OneDrive's steps may not reach that app, §11.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§11.4) |
 | 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
 | 14 | An app that keeps the data in a folder tells the user it is for **one browser on one computer**: not another browser or browser profile, nor a folder that a sync client copies | Two writers can overwrite each other's version of a record with no conflict, and the update is lost (§11.3) |
-| 15 | An app that pairs a device outside the circle passes the offer **only in the QR code**, the outside device takes **only the first public key** the relay gives it, and it shows or sends nothing but the proof until the user confirms **the two codes match** | Someone who saw the QR code, or a relay that carries the offer, receives what the outside device sends (§6.3) |
+| 15 | An app that pairs a device outside the circle passes the offer **only in the QR code**, and the outside device shows or sends nothing but the proof until the user confirms **the two codes match** | Someone who saw the QR code, or a relay that carries the offer, receives what the outside device sends (§6.3) |
 
 ---
 
