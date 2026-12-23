@@ -53,7 +53,7 @@ It has four layers, one per entry point of `@consealdev/conseal`:
 | **Channel AEK** | An AES-256-GCM key shared by a channel's members, across users | Members' devices, as a non-extractable `CryptoKey` |
 | **Wrapped channel AEK** | The channel AEK under one member's circle AEK (AES-GCM, bound to the channel id) | The server, one per member |
 | **Sealed backup** | An export of the user's records, under a passcode | Wherever the user keeps it |
-| **Pairing keys** | Two AES-256-GCM keys, one for each direction, for one session between a device outside the circle and one of its devices, derived with the offer's secret, which travels only in a QR code (§6) | The two devices, as non-extractable `CryptoKey`s, for as long as the app keeps the session |
+| **Pairing keys** | Two AES-256-GCM keys, one for each direction, for one session between a device outside the circle and one of its devices, derived with the offer's secret, which travels only in a QR code (§6) | The two devices, as non-extractable `CryptoKey`s, for as long as the app keeps the session. The accepting device can also keep its side sealed under its circle AEK |
 | **Storage tokens** | The app's access and refresh tokens to the user's Dropbox or OneDrive, which reach the app's folder there | Where the app keeps them (§11.5) |
 
 ---
@@ -145,8 +145,10 @@ included, can read their bytes out of IndexedDB.
 | Records and blobs | AES-GCM | A fresh 256-bit DEK per write and per blob, AAD `conseal-sync:v1:<collectionId>:<recordId>`, and `:<blobId>` for a blob | Binds each ciphertext to its place (§7.1) |
 | Sealed backup | AES-GCM | A random key wrapped like the AEK, one AES-GCM chunk per 1 MiB, each with an AAD naming the backup, the chunk's place and whether it's the last | Streams both ways, and a changed, dropped, moved or truncated chunk fails (§10) |
 | Pairing keys | HKDF-SHA-256 | The ECDH secret of the two devices' P-256 key pairs as the key, the offer's 32-byte random secret as the salt, info `conseal-pairing:v1:key:offerer` or `conseal-pairing:v1:key:accepter` followed by the request id and both public keys' points; two 256-bit AES-GCM keys | One key for each direction, bound to the session. The secret travels only in the QR code, so a relay that swaps a public key derives nothing that opens (§6.2) |
-| Pairing code | HKDF-SHA-256 | As the keys, with info `conseal-pairing:v1:code` and the same context; 64 bits reduced mod 10⁶ to six digits | Unlike the verification code, it comes from a secret, the ECDH secret of the user's two devices, so no relay or onlooker can compute it, and there is no table to precompute: each try is a pairing the user sees, with one chance in a million (§6.2) |
+| Pairing code | HKDF-SHA-256 | As the keys, with info `conseal-pairing:v1:code` and the same context; 64 bits reduced mod 10⁶ to six digits | The accepting device shows it only once the outside device's proof opens, after the outside device has taken its one key, so no one can pick a key to match a code they saw. A device the outside device didn't pair with shows no code at all (§6.2) |
 | Pairing items | AES-GCM | The sending side's key, a 12-byte random IV before the ciphertext, AAD `conseal-pairing-item:v1:<requestId>:<itemId>` | Binds each item to its session and its id (§6.2) |
+| Pairing proof | AES-GCM | The outside device's key, an empty plaintext, a 12-byte random IV, AAD `conseal-pairing-proof:v1:<requestId>` | Opens on the accepting device only when the outside device took that device's key (§6.2) |
+| Sealed acceptance | AES-GCM | The circle AEK, over the accepting device's two keys and the code's 64 bits, a 12-byte random IV, AAD `conseal-pairing-acceptance:v1:<requestId>` | Keeps the accepting device's side across a reload or a lock, bound to its session (§6.2) |
 | Randomness | `crypto.getRandomValues` | — | A CSPRNG from the browser or OS; no user-space RNG |
 
 ---
@@ -431,11 +433,12 @@ not membership (§12).
 
 Pairing gives a device outside the user's circle, such as a library
 computer, one sealed session with one device of the circle. The outside
-device shows an offer as a QR code. The circle's device scans it, answers
-with a public key of its own through a relay the app runs, and the two
-then pass items through that relay, each sealed under a key only the two
-of them derive. The outside device never gets the circle's AEK or any key
-the circle holds, and receives only what is sent to it in the session.
+device shows an offer as a QR code. The circle's device scans it and
+answers with a public key of its own through a relay the app runs. The
+outside device's first item proves it took that key, and the two then pass
+items through the relay, each sealed under a key only the two of them
+derive. The outside device never gets the circle's AEK or any key the
+circle holds, and receives only what is sent to it in the session.
 
 The module makes no network requests: the relay, its routes and who may
 use them are the app's.
@@ -443,7 +446,8 @@ use them are the app's.
 ### 6.1 What the relay holds
 
 Per session, the request id, the two public keys, the SHA-256 of the
-outside device's token, and the sealed items. None of it opens without
+outside device's token, and the sealed items, the outside device's proof
+first. None of it opens without
 one of the two private keys and the offer's secret, which is in the QR
 code only.
 
@@ -458,13 +462,20 @@ code only.
   device through the camera, so that device holds the outside device's
   public key, and only the outside device can derive its session.
   Whatever opens there came from the outside device.
-- **A code from the ECDH secret.** Each side derives a six-digit code
-  with the same HKDF, its info bound to the request id and both public
-  keys. Someone who saw the QR code can accept the offer first with a key
-  pair of their own, and the outside device then pairs with them. Their
-  code matches the outside device's, but they can't compute the code the
-  user's device shows, nor can a relay. Neither has anything to search
-  offline: they get one guess in a million.
+- **A code shown only after the proof.** Each side derives a six-digit
+  code with the same HKDF, its info bound to the request id and both
+  public keys. Someone who saw the QR code has the secret, so they can
+  pair with the outside device with a key pair of their own: by
+  accepting the offer first, or with a relay that holds back the user's
+  key and hands over theirs. The outside device takes the first key it
+  is given and seals its first item, an empty proof, under the session
+  that key makes. The accepting device gets its code only from
+  `confirmPairing`, once that proof opens under its own session, which
+  it does only when the outside device took its key. So the user's
+  device shows its code only after the outside device has taken its one
+  key: no one can read that code and then search for a key that matches
+  it. When the outside device paired with someone else, the user's
+  device shows no code at all.
 - **One key for each direction.** An item doesn't open on the side that
   sealed it, so the relay can't hand an item back to its sender as one
   from the other side.
@@ -473,11 +484,15 @@ code only.
   id.
 - **Fresh keys for every session.** Each offer has a new key pair, secret
   and request id. The private keys and the session's keys are
-  non-extractable, never wrapped under the AEK and never stored by
-  conseal.
-- **The token stays on the outside device.** The offer carries only its
-  SHA-256, so someone who saw the QR code can't act as the outside device
-  on the relay.
+  non-extractable, and conseal stores none of them.
+- **A sealed acceptance bound to its session.** The accepting device's
+  keys and code are also sealed under its circle AEK, with the request id
+  in the AAD, for the app to keep across a reload or a lock. It opens
+  under no other key and as no other session, and gives the code again
+  only with the proof.
+- **The token stays out of the QR code.** The outside device sends it
+  only to the relay, and the offer carries only its SHA-256, so someone
+  who saw the QR code can't act as the outside device on the relay.
 
 ### 6.3 What it relies on
 
@@ -485,20 +500,31 @@ code only.
   both devices show the same code before the outside device shows or
   sends anything. Without it, someone who saw the QR code can pair first,
   receive what the outside device sends, and send it what they like. The
-  accepting device needs no comparison of its own (§6.2).
+  accepting device needs no comparison of its own: the proof tells it
+  (§6.2).
 - **The camera.** The offer travels only in the QR code, never through
   the relay. A relay that carries the offer can replace its public key
   and sit between the two devices, with a session to each, and then make
   the two codes match by trying keys offline.
+- **One key on the outside device.** It completes the pairing once, with
+  the first public key the relay gives it. One that takes a second key
+  after the user's device showed its code reopens the search the proof
+  closes.
 - **The relay, for who and for how long.** The module has no clock and no
   account. The relay decides who may answer an offer, takes only the
   first answer, checks the outside device's token, ends the session and
   deletes its items. A device whose answer the relay refuses tells the
   user, since the outside device has then paired with someone else.
+- **The app, for items the relay withholds or sends twice.** The relay
+  can hold an item back, delay it, or send it again under its own id. An
+  app that keeps what it saves keyed by the item id gains nothing from a
+  replay; a withheld item doesn't arrive, as on any server (§15).
 - **The outside device itself.** It is someone else's computer: what the
   user sends it, a script or a person there can see, and what it saves or
   downloads stays there. conseal holds the session's keys only as long as
   the app keeps them.
+- **The circle AEK, for the sealed acceptance.** It is as safe as the key
+  it is sealed under, as a channel's copy is (§5.3).
 
 ### 6.4 What the relay learns
 
@@ -1173,8 +1199,9 @@ address it.
 may stay in memory where a memory-scanning attacker finds it.
 
 **What conseal does:** the AEK and wrapped keys stay native `CryptoKey` objects wherever possible. Raw bytes exist only
-briefly: during wrapping and unwrapping, while an unlock makes the non-extractable copy it keeps, and in an app that
-asks for `extractableAek` to seal them or opens its sealed copy for `unlockWithAek`.
+briefly: during wrapping and unwrapping, while an unlock makes the non-extractable copy it keeps, in an app that
+asks for `extractableAek` to seal them or opens its sealed copy for `unlockWithAek`, and while a pairing derives its
+keys or seals and opens its acceptance.
 
 **What it can't do:** JavaScript has no manual memory management. Strings and `Uint8Array`s can't be zeroed; the
 garbage collector decides when memory is freed.
@@ -1232,7 +1259,7 @@ The properties in this document hold **only if** these are true:
 | 12 | An app on Dropbox or OneDrive tells the user how to **cut the sign-ins a revoked device has** there: its sessions on the storage's site, the app's tokens, and, where the storage gives a way, its own apps on the device (OneDrive's steps may not reach that app, §11.4) | The revoked device goes on syncing, and opens new records with the AEK it holds (§11.4) |
 | 13 | An app on its own server **ends the sign-in of a revoked device** that may be in someone else's hands, such as by signing the user out everywhere | Whoever holds the device can edit its requests to name another device, and goes on syncing and managing the circle (§4.4) |
 | 14 | An app that keeps the data in a folder tells the user it is for **one browser on one computer**: not another browser or browser profile, nor a folder that a sync client copies | Two writers can overwrite each other's version of a record with no conflict, and the update is lost (§11.3) |
-| 15 | An app that pairs a device outside the circle passes the offer **only in the QR code**, and the outside device shows or sends nothing until the user confirms **the two codes match** | Someone who saw the QR code, or a relay that carries the offer, receives what the outside device sends (§6.3) |
+| 15 | An app that pairs a device outside the circle passes the offer **only in the QR code**, the outside device takes **only the first public key** the relay gives it, and it shows or sends nothing but the proof until the user confirms **the two codes match** | Someone who saw the QR code, or a relay that carries the offer, receives what the outside device sends (§6.3) |
 
 ---
 
