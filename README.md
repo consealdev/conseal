@@ -27,7 +27,7 @@ backend would: ciphertext and wrapped keys.
 ```
 Browser                            Your backend                     Storage
 -------                            ------------                     -------
-CircleClient, SyncEngine     ->    ConsealDev.Conseal         ->    DynamoDB: ciphertext, wrapped keys
+CircleClient, SyncEngine     ->    Conseal                    ->    DynamoDB: ciphertext, wrapped keys
 seal, open and merge         <-    sync and circle routes           S3: sealed blobs
 ```
 
@@ -83,16 +83,19 @@ await sync.sync();
 
 ### Conseal for ASP.NET Core
 
-[github.com/consealdev/conseal-dotnet](https://github.com/consealdev/conseal-dotnet)  -  NuGet package `ConsealDev.Conseal`  -  .NET 10
+[github.com/consealdev/conseal-dotnet](https://github.com/consealdev/conseal-dotnet)  -  NuGet package `Conseal`  -  .NET 10
 
 ```bash
-dotnet add package ConsealDev.Conseal
+dotnet add package Conseal
 ```
 
 The settings go in `appsettings.json`, under `ConsealSync`: `CursorSigningKey`, base64 of at least 32 random bytes, such as
 `openssl rand -base64 32`, and `Collections`, the ids from the client's registry. Register a store and map the routes:
 
 ```csharp
+using Conseal.Endpoints;
+using Conseal.Extensions;
+
 builder.Services
     .AddConsealSync(builder.Configuration)      // reads the ConsealSync section
     .AddDynamoStores(o => o.TablePrefix = "myapp-");

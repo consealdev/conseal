@@ -28,7 +28,7 @@ body:
         - "The core: @consealdev/conseal"
         - "Sync: @consealdev/conseal/sync"
         - "The components: @consealdev/conseal/ui"
-        - "The .NET backend: ConsealDev.Conseal"
+        - "The .NET backend: Conseal"
         - The spec
         - Docs
         - Not sure
