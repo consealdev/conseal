@@ -93,6 +93,9 @@ The settings go in `appsettings.json`, under `ConsealSync`: `CursorSigningKey`, 
 `openssl rand -base64 32`, and `Collections`, the ids from the client's registry. Register a store and map the routes:
 
 ```csharp
+using Conseal.Endpoints;
+using Conseal.Extensions;
+
 builder.Services
     .AddConsealSync(builder.Configuration)      // reads the ConsealSync section
     .AddDynamoStores(o => o.TablePrefix = "myapp-");
